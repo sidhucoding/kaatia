@@ -39,10 +39,10 @@ const ready = (async () => {
   sb = window.supabase.createClient(C.supabaseUrl.replace(/\/$/, ''), C.supabaseKey, {auth: {flowType: 'pkce'}});
   asked = fetch(C.supabaseUrl.replace(/\/$/, '') + '/auth/v1/settings', {headers: {apikey: C.supabaseKey}}).then(r => r.json()).then(s => { providers = {...s.external, confirm: !s.mailer_autoconfirm} }).catch(() => { providers = {email: true} });
   const {data} = await sb.auth.getSession(); await who(data.session).catch(() => {});
-  sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s?.user && s.user.id !== me?.id) setTimeout(async () => { await who(s).catch(() => {}); if (me) await moveIn(); tell() }, 0); if (ev === 'SIGNED_OUT' && me) { me = null; tell() } });
+  sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s?.user && s.user.id !== me?.id) setTimeout(async () => { await who(s).catch(() => {}); if (me?.named) await moveIn(); tell() }, 0); if (ev === 'SIGNED_OUT' && me) { me = null; tell() } });
   /* new here through Google or Discord: a username comes first, whatever page they land on */
   if (me && !me.named && !/^(welcome|login|signup|terms|privacy)$/.test(document.body.dataset.page)) { A.leaving = true; location.replace('welcome?next=' + encodeURIComponent(location.pathname.split('/').pop().replace(/\.html$/, '') + (/[?&](g|u|list|steam)=/.test(location.search) ? location.search : '') + location.hash)); return }
-  if (me) await moveIn();
+  if (me?.named) await moveIn(); /* nothing is saved to an account before it has a username */
   /* back from Google or Discord without finishing */
   { const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), no = q.get('error') || h.get('error'); if (no && !me) { ['error', 'error_code', 'error_description', 'sb'].forEach(k => q.delete(k)); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); later(no === 'access_denied' && !/expired/i.test(q + h) ? 'Login cancelled.' : 'That login didn’t work. Try again.') } }
   /* back from the link in a "forgot password" email */
@@ -79,32 +79,49 @@ const A = window.ACC = {
   login(mode = 'in', swap) { const here = location.pathname.split('/').pop().replace(/\.html$/, ''), q = new URLSearchParams(location.search), keep = /[?&](g|u|list|steam)=/.test(location.search) ? location.search : ''; const next = /^(login|signup)$/.test(here) ? q.get('next') || '' : here + keep + location.hash; location[swap ? 'replace' : 'assign']((mode === 'up' ? 'signup' : 'login') + (next ? '?next=' + encodeURIComponent(next) : '')) },
   async authPage(d, up) {
     const want = new URLSearchParams(location.search).get('next') || '', page = new URL(/^([a-z]+(\.html)?)?([?#][^\\]*)?$/.test(want) && !/^(login|signup)/.test(want) ? want || 'profile' : 'profile', location.href).href, go = () => location.replace(me && !me.named ? 'welcome?next=' + encodeURIComponent(page.slice(new URL('./', location.href).href.length)) : page);
+    const first = new URL('welcome?next=' + encodeURIComponent(page.slice(new URL('./', location.href).href.length)), location.href).href; /* back from Google or Discord: a new player chooses a username there, everyone else goes straight on */
     await ready; if (!cloud || me) return go(); if (!sb) { d.innerHTML = '<p>Accounts aren’t available right now. Try again in a moment.</p>'; return }
     await Promise.race([asked, new Promise(r => setTimeout(r, 1500))]); A.on(() => me && go());
     const P = [['google', 'Google'], ['discord', 'Discord'], ['twitch', 'Twitch']].filter(p => providers[p[0]]), mail = providers.email !== false;
     d.innerHTML = `<h1>${up ? 'Create your account' : 'Log in'}</h1><p class="soft">${up ? 'Free, and it only takes a minute. What you’ve saved on this device comes with you.' : 'Welcome back. Your games are where you left them.'}</p>${P.map(p => `<button class="btn" data-with="${p[0]}">${p[0] === 'twitch' ? '' : `<img src="icons/${p[0]}.svg" alt="" width="20" height="20">`}Continue with ${p[1]}</button>`).join('')}
-    ${mail ? `${P.length ? '<p class="soft" style="text-align:center">or use your email</p>' : ''}<form style="display:grid;gap:14px" novalidate>${up ? NAMEBOX('username') : ''}<label class="f">Email<input class="field" name="email" type="email" autocomplete="${up ? 'email' : 'username'}"></label>${pass('Password', up)}<p class="err" role="alert"></p><button class="btn main">${up ? 'Create account' : 'Log in'}</button></form>
+    ${mail ? `${P.length ? '<p class="soft" style="text-align:center">or use your email</p>' : ''}<form style="display:grid;gap:14px" novalidate><label class="f">Email<input class="field" name="email" type="email" autocomplete="${up ? 'email' : 'username'}"></label>${pass('Password', up)}<p class="err" role="alert"></p><button class="btn main">${up ? 'Continue' : 'Log in'}</button></form>
     ${up ? '<p class="soft" style="font-size:14px">By creating an account you agree to the <a href="terms">terms</a>. The <a href="privacy">privacy policy</a> says what is saved.</p>' : providers.confirm ? '<p><button class="link" data-forgot>Forgot your password?</button></p>' : ''}
     <p>${up ? 'Already have an account?' : 'New here?'} <button class="link" data-swap>${up ? 'Log in' : 'Create an account'}</button></p>` : ''}`;
     d.onclick = async e => {
-      const w = e.target.closest('[data-with]')?.dataset.with; if (w === 'google' && C.googleId) return A.googleStart(page); if (w) { const {error} = await sb.auth.signInWithOAuth({provider: w, options: {redirectTo: page}}); if (error) toast(error.message) }
+      const w = e.target.closest('[data-with]')?.dataset.with; if (w === 'google' && C.googleId) return A.googleStart(first); if (w) { const {error} = await sb.auth.signInWithOAuth({provider: w, options: {redirectTo: first}}); if (error) toast(error.message) }
       if (e.target.closest('[data-swap]')) A.login(up ? 'in' : 'up'); if (e.target.closest('[data-forgot]')) A.forgot($('[name=email]', d)?.value);
     };
-    const f = $('form', d); eye(d); if (up && f) watchName(f.username); if (f) f.onsubmit = async e => {
+    const f = $('form', d); eye(d); if (f) f.onsubmit = async e => {
       e.preventDefault(); const v = Object.fromEntries(new FormData(f)), er = $('.err', f), b = $('.btn.main', f); er.textContent = ''; v.email = v.email.trim();
-      if (up) { v.username = v.username.trim(); const k = looks(v.username); if (k) return void (er.textContent = SAY[k]()) }
       if (!/^\S+@\S+\.\S+$/.test(v.email)) return void (er.textContent = 'Enter your email address.');
       if (v.password.length < (up ? 8 : 1)) return void (er.textContent = up ? 'Use at least 8 characters for your password.' : 'Enter your password.');
+      if (up) return A.nameFirst(d, v, page, go);
       b.disabled = true;
       try {
-        if (up) await nameOk(v.username);
-        const {data, error} = up ? await sb.auth.signUp({email: v.email, password: v.password, options: {data: {username: v.username}, emailRedirectTo: page}}) : await sb.auth.signInWithPassword({email: v.email, password: v.password});
+        const {data, error} = await sb.auth.signInWithPassword({email: v.email, password: v.password});
         if (error) throw new Error(plain(error));
-        if (data.session) { b.textContent = up ? 'Welcome!' : 'Logging you in'; setTimeout(go, 5000) } /* sooner, once what was saved on this device has moved over: see A.on above */
-        else { f.outerHTML = `<p>We sent a link to <strong>${esc(v.email)}</strong>. Open it in this browser to finish creating your account. It can take a minute, and sometimes lands in spam.</p><button class="btn" data-again>Send it again</button>`; $('[data-again]', d).onclick = async e => { e.target.disabled = true; const {error} = await sb.auth.resend({type: 'signup', email: v.email, options: {emailRedirectTo: page}}); toast(error ? plain(error) : 'Sent. Check your inbox.') } }
+        b.textContent = 'Logging you in'; setTimeout(go, 5000); /* sooner, once what was saved on this device has moved over: see A.on above */
       } catch (x) { er.textContent = x.message; b.disabled = false }
     };
     $('input', d)?.focus();
+  },
+  /* signing up by email: the account is only made once there is a username for it */
+  nameFirst(d, v, page, go) {
+    d.innerHTML = `<h1>Choose your username</h1><p class="soft">Last step. This is the name other players see on your profile and reviews. You can change it later.</p><form style="display:grid;gap:14px" novalidate>${NAMEBOX('username', A.wanted || '')}<p class="err" role="alert"></p><button class="btn main">Create account</button></form><p class="soft">For ${esc(v.email)}. <button class="link" data-back>Change email</button></p>`;
+    const f = $('form', d), er = $('.err', f), b = $('.btn.main', f); watchName(f.username); f.username.addEventListener('input', () => { er.textContent = '' });
+    const again = async say => { await A.authPage(d, true); const g = $('form', d); if (g) { g.email.value = v.email; g.password.value = v.password; if (say) $('.err', g).textContent = say } };
+    d.onclick = e => { if (e.target.closest('[data-back]')) again() };
+    f.onsubmit = async e => {
+      e.preventDefault(); er.textContent = ''; const n = A.wanted = f.username.value.trim(), k = looks(n); if (k) return void (er.textContent = SAY[k](n));
+      b.disabled = true;
+      try {
+        await nameOk(n); const {data, error} = await sb.auth.signUp({email: v.email, password: v.password, options: {data: {username: n}, emailRedirectTo: page}});
+        if (error) { if (/registered|email|password|weak|pwned/i.test(error.message + error.code) && !/rate limit|security purposes|not.authorized/i.test(error.message + error.code)) return again(plain(error)); throw new Error(plain(error)) }
+        if (data.session) { b.textContent = 'Welcome!'; setTimeout(go, 5000) }
+        else { d.innerHTML = `<h1>Check your email</h1>` + `<p>We sent a link to <strong>${esc(v.email)}</strong>. Open it in this browser to finish creating your account. It can take a minute, and sometimes lands in spam.</p><button class="btn" data-again>Send it again</button>`; $('[data-again]', d).onclick = async e => { e.target.disabled = true; const {error} = await sb.auth.resend({type: 'signup', email: v.email, options: {emailRedirectTo: page}}); toast(error ? plain(error) : 'Sent. Check your inbox.') } }
+      } catch (x) { er.textContent = x.message; b.disabled = false }
+    };
+    f.username.focus();
   },
   forgot(email = '') {
     const d = sheet('Reset your password', `<p class="soft">Enter your email and we’ll send you a link to choose a new one. Open it in this browser.</p><form style="display:grid;gap:14px" novalidate><label class="f">Email<input class="field" name="email" type="email" autocomplete="username" value="${esc(email)}"></label><p class="err" role="alert"></p><button class="btn main">Send the link</button></form>`, '460px'), f = $('form', d);
@@ -137,7 +154,7 @@ const A = window.ACC = {
   /* Google and Discord don't give us a username, so the welcome page asks a new player for one (and a picture, if they like) */
   async welcome(d) {
     const want = new URLSearchParams(location.search).get('next') || '', to = /^([a-z]+(\.html)?)?([?#][^\\]*)?$/.test(want) && !/^(login|signup|welcome)/.test(want) ? want || './' : './';
-    await ready; if (!me || me.named) return location.replace(me ? to : 'login');
+    await ready; if (!me || me.named) return location.replace(me ? to : 'login' + (want ? '?next=' + encodeURIComponent(want) : ''));
     d.innerHTML = `<h1>Choose your username</h1><p class="soft">You’re almost in. This is the name other players see on your profile and reviews. You can change it later.</p><div class="wpic"><span id="wp"></span><div><button type="button" class="btn small" id="wb">Add a picture</button><small class="soft">If you like. You can do this later too.</small></div></div><form style="display:grid;gap:14px" novalidate>${NAMEBOX('n')}<p class="err" role="alert"></p><button class="btn main">Continue</button></form><p>Wrong account? <button class="link" id="wo">Log out</button></p>`;
     const f = $('form', d), face = () => { $('#wp').innerHTML = avatar(f.n.value.trim() || '?', me.pic); $('#wb').textContent = me.pic ? 'Change picture' : 'Add a picture' }; face(); watchName(f.n); f.n.addEventListener('input', () => { face(); $('.err', f).textContent = '' });
     $('#wb').onclick = () => A.picture(face); $('#wo').onclick = () => A.askLogout();
