@@ -56,24 +56,24 @@ const mood = (a, b) => { document.body.style.setProperty('--a', a); document.bod
 /* ---------- front page ---------- */
 const PAGE = document.body.dataset.page === 'arenas';
 if (!PAGE) {
-$('#o').insertAdjacentHTML('beforeend', CROWN);
-/* the match at the top: the nightly build names the two games (MATCH in covers.js). If an arena has both, a pick starts it; if not, it opens the game */
+/* the game of the moment: the nightly build chooses it (MOMENT in covers.js) */
 {
-  const M = window.MATCH, g = byId.gta.by; let two = [g['grand-theft-auto-vi'], g['gta-san-andreas']], where = byId.gta;
-  if (M && M.a.s !== 'grand-theft-auto-vi') {
-    where = null; for (const a of arenas) { if (!/^(fr|ye)$/.test(a.group)) continue; const L = [M.a, M.b].map(x => a.items.find(i => i.open === x.s)); if (L.every(Boolean)) { where = a; two = L; break } }
-    if (!where) two = [M.a, M.b].map(x => { const p = 'match_' + x.s; window.COVERS[p] = 'c:' + x.c; return {k: x.s, p, n: x.n, d: String(x.y), open: x.s} });
-  }
-  $('#duel').innerHTML = `<h2>${esc(where === byId.gta || !M ? 'Which is the better GTA?' : M.q)}</h2>` + two.map((i, n) => card(i, `data-first="${n}"`)).join('') + '<span class="vs" aria-hidden="true">VS</span>';
-  $('#duel').start = n => where ? begin(where, where.items.length, {pair: two.map(i => i.k), pick: n}) : location.assign(gameUrl(two[n].open));
+  const M = window.MOMENT || {s: 'grand-theft-auto-vi', n: 'Grand Theft Auto VI', y: 2026, c: (window.COVERS?.['g_' + slug('Grand Theft Auto VI')] || '').replace(/^c:/, ''), why: 'new'}, n = esc(M.n), year = byId['year-' + M.y] ? M.y : YEARS[0];
+  /* "Grand Theft Auto VI: Chapter 2" is "Chapter 2" here, since the title already says the rest */
+  const part = M.part ? esc(M.part.toLowerCase().startsWith(M.n.toLowerCase()) ? M.part.slice(M.n.length).replace(/^[\s:–-]+/, '') || M.part : M.part) : '';
+  const [head, text] = {
+    chapter: [`${n} <em>is back.</em>`, `<b>${part}</b> is out, a good reason to jump back in. Give it your score, then see where it lands against the best of ${year}.`],
+    talk: [`${n} <em>again?</em>`, 'It’s all over the headlines. Give it your score, and tell everyone what you think.'],
+    new: [`Played ${n} <em>yet?</em>`, `It’s the game of the moment. Give it your score, then see where it lands against the best of ${year}.`]
+  }[M.why] || [n, ''];
+  $('#say').innerHTML = `<h1${M.n.length > 24 ? ' class="long"' : ''}>${head}</h1><p>${text}</p><div class="row"><a class="btn main" href="${gameUrl(M.s)}">Rate it</a><button class="btn" data-arena="year-${year}">Best of ${year}</button></div>`;
+  $('#now').href = gameUrl(M.s); $('#now').innerHTML = `${M.c ? `<img src="${igdb(M.c, '720p')}" alt="${n} cover" width="430" height="573" fetchpriority="high">` : ''}<span class="sc" role="img" aria-label="Score ${M.r || ''} out of 100"${M.r ? '' : ' hidden'}>${M.r || ''}</span>`;
 }
-if (/[?&]hero=/.test(location.search)) addEventListener('load', () => { const s = document.createElement('script'); s.src = 'heroes.js?' + Date.now(); document.body.append(s) }); /* front page ideas to choose from; see heroes.js */
 library().then(L => {
   const now = Date.now() / 1000, put = (id, G) => { if (G.length > 4) { $(id + ' .strip').innerHTML = G.map(gameCard).join(''); $(id).hidden = false } };
   const out = m => L.games.filter(g => isNew(g, m) && g.v + g.h > 8), six = out(6), fresh = (six.length < 20 ? out(10) : six).sort((a, b) => (b.s === 'grand-theft-auto-vi') - (a.s === 'grand-theft-auto-vi') || b.v + b.h - a.v - a.h).slice(0, 20);
   if (fresh.length > 4) { $('#fresh').hidden = false; reel(fresh) }
   put('#soon', L.games.filter(g => g.t > now).sort((a, b) => b.h - a.h).slice(0, 20));
-  $('#libn').innerHTML = `<span>Browse <span class="wide">all ${L.games.length.toLocaleString()} </span>games</span>`;
 }).catch(() => {});
 $('#fan').innerHTML = ['elden-ring', 'grand-theft-auto-vi', 'minecraft--1'].map(s => `<img data-cov="${s}" alt="">`).join(''); library().then(L => $$('#fan img').forEach(e => { const g = L.by.get(e.dataset.cov); g ? e.src = igdb(g.c) : e.remove() })).catch(() => {});
 } else {
@@ -309,7 +309,7 @@ function view(v, at) {
   else { $('#fx')?.remove(); mood('#6b4763', '#2f5d63'); showYear(); showGrid(); showShelf(); if (at === 'top') { land(''); scrollTo({top: 0, behavior: 'instant'}) } else if (at) land(at) }
   const h = v === 'home' ? (PAGE ? sec : '') : v; if (location.hash.slice(1) !== h) history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-arena],[data-first]'); if (!b) return; if (b.dataset.arena) setup(b.dataset.arena); else b.closest('#duel').start(b.dataset.first) });
+document.addEventListener('click', e => { const b = e.target.closest('[data-arena]'); if (!b) return; setup(b.dataset.arena) });
 function route() {
   const h = location.hash.slice(1), g = /^arenas-(\w\w)$/.exec(h), k = g ? g[1] : h === 'arenas' || h === 'every' ? 'all' : AT[h];
   /* old links to the front page still work */

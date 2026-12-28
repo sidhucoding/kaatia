@@ -50,6 +50,9 @@ Links leave out `.html`: GitHub Pages opens `profile.html` when someone asks for
 `login.html` and `signup.html` hold the forms that `account.js` draws. Their moving background is in `backs.js`. `login.html` also takes people coming back from Google.
 - `welcome.html`: new Google and Discord players choose a username (and a picture) here
 
+### Game of the moment
+The front page opens with one game, chosen every night by `tools/hero.mjs`: new releases, games with a new chapter or online part, and games that are all over the headlines. Twitch's most watched list and IGDB's popularity numbers add to the score. The build report shows the winner and the runners-up.
+
 ### Short names in search
 `nick.js` holds the short names players use (`gta=grand theft auto`), one line for each, and the matching for every search box. Add a line to teach it a new one.
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
-import {lead, pair} from './hero.mjs';
+import {moment} from './hero.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), site = path.resolve(process.argv[2] || path.join(root, '_site'));
 const SIZE = +(process.env.LIBRARY_SIZE || 10000), PAGE = 250, SHARDS = 256;
@@ -15,8 +15,9 @@ const {IGDB_CLIENT_ID: ID, IGDB_CLIENT_SECRET: SECRET} = process.env;
 const summary = t => { console.log(t); if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, t + '\n') };
 if (!ID || !SECRET) { summary('No IGDB keys yet, so the site is published without covers or the game library. See README.md, parts 1 and 2.'); process.exit(0) }
 
+const lastNews = (() => { try { return JSON.parse(fs.readFileSync(path.join(site, 'data/now.json'), 'utf8')).news || [] } catch { return [] } })(); /* the headlines of the last hour */
 const box = {window: {}}; vm.createContext(box);
-for (const f of ['util.js', 'data.js', 'keys.js', 'photos.js', 'pictures.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), box);
+for (const f of ['util.js', 'nick.js', 'data.js', 'keys.js', 'photos.js', 'pictures.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), box);
 const {LIBRARY, ARENAS, GUNS, PHOTOS, PICTURES, slug, keyOf, shard} = box.window;
 const fixes = JSON.parse(fs.readFileSync(path.join(root, 'tools/fixes.json'), 'utf8'));
 
@@ -206,16 +207,24 @@ const buckets = Array.from({length: SHARDS}, () => ({})), cut = (s, n) => s && s
 const co = (g, k) => [...new Set((g.involved_companies || []).filter(c => c[k] && c.company?.name).map(c => c.company.name))].slice(0, 4);
 for (const g of all) buckets[shard(g.slug, SHARDS)][g.slug] = {n: g.name, d: date(g), c: g.cover.image_id, s: [r(g.total_rating), g.total_rating_count || 0], cr: [r(g.aggregated_rating), g.aggregated_rating_count || 0], pl: [r(g.rating), g.rating_count || 0], a: cut(g.summary, 1600), st: cut(g.storyline, 1800), g: genresOf(g), t: names(g.themes), p: platsOf(g), m: names(g.game_modes), v: names(g.player_perspectives), dev: co(g, 'developer'), pub: co(g, 'publisher'), sh: imgs(g.screenshots, 12), art: imgs(g.artworks, 4), vid: (g.videos || []).filter(v => /^[\w-]{6,20}$/.test(v.video_id || '')).slice(0, 4).map(v => [v.video_id, v.name || 'Video']), sim: (g.similar_games || []).map(x => lib.get(x.slug)).filter(Boolean).slice(0, 12).map(x => [x.slug, x.name, x.cover.image_id, yearOf(x)]), e: names(g.game_engines).slice(0, 3), se: [...new Set([...names(g.collections), ...names(g.franchises)])].slice(0, 4), h: hours[g.id], ...more[g.id], w: (g.websites || []).map(x => x.url).filter(u => /^https:\/\//.test(u || '')).slice(0, 14), ty: g.game_type?.type, par: g.parent_game?.slug && lib.has(g.parent_game.slug) ? [g.parent_game.slug, g.parent_game.name] : undefined};
 buckets.forEach((b, i) => fs.writeFileSync(path.join(site, 'data/g', i + '.json'), JSON.stringify(b)));
-/* the front page match follows the biggest new game */
-let hero = null; await step('Front page match', async () => {
-  const top = lead(all, now); if (!top) return; let series = [];
-  if (top.slug !== 'grand-theft-auto-vi') await step('Its series', async () => { const g = (await ask('games', `fields collections.name,collections.games.slug,franchises.name,franchises.games.slug; where id = ${top.id}; limit 1;`))[0] || {}; series = [...(g.collections || []), ...(g.franchises || [])].filter(s => s.name).map(s => ({name: s.name, slugs: (s.games || []).map(x => x.slug)})) });
-  const p = pair(all, now, top, series), of = s => { const g = lib.get(s); return g && {s, n: g.name, y: g.first_release_date ? new Date(g.first_release_date * 1000).getUTCFullYear() : '', c: g.cover.image_id} };
-  if (p && of(p.a) && of(p.b)) hero = {q: p.q, a: of(p.a), b: of(p.b)};
+/* the game of the moment on the front page; how it is chosen is in hero.mjs. Any source that fails is left out */
+let hero = null, runners = []; await step('Game of the moment', async () => {
+  const parts = [], played = {}; let twitch = [];
+  await step('New chapters', async () => {
+    const T = (await ask('game_types', 'fields id,type; limit 50;')).filter(t => /dlc|expansion|episode|season|update/i.test(t.type)).map(t => t.id); if (!T.length) return;
+    for (const g of await ask('games', `fields name,parent_game,first_release_date; where parent_game != null & game_type = (${T.join(',')}) & first_release_date > ${now - 60 * 86400} & first_release_date <= ${now}; sort first_release_date desc; limit 500;`)) parts.push({parent: g.parent_game, name: g.name, date: g.first_release_date}); return parts;
+  });
+  await step('Most watched', async () => { twitch = (await get('https://api.twitch.tv/helix/games/top?first=100', {headers: {'Client-ID': ID, Authorization: 'Bearer ' + token}})).data.map(g => g.igdb_id).filter(Boolean) });
+  await step('Most played', async () => {
+    const T = (await ask('popularity_types', 'fields id,name; limit 50;')).filter(t => /playing|visits|peak players|hours watched/i.test(t.name)); console.log('popularity:', T.map(t => t.name).join(', '));
+    for (const t of T) { const L = await ask('popularity_primitives', `fields game_id,value; where popularity_type = ${t.id}; sort value desc; limit 200;`), top = L[0]?.value || 1; for (const x of L) played[x.game_id] = Math.max(played[x.game_id] || 0, x.value / top) }
+  });
+  runners = moment(all, now, {parts, twitch, played, news: lastNews, nick: box.window.NICK}).slice(0, 6); const m = runners[0]; if (!m) return; const g = m.g;
+  hero = {s: g.slug, n: g.name, y: yearOf(g), c: g.cover.image_id, r: r(g.total_rating), why: m.why, ...(m.part && {part: m.part.name})};
 });
-fs.writeFileSync(path.join(site, 'covers.js'), `/* Written by tools/build.mjs on ${new Date().toISOString().slice(0, 10)}. Data and images: IGDB.com. Valorant and League of Legends art: Riot Games. */\nwindow.COVERS = ${JSON.stringify(pics)};\nwindow.OPENS = ${JSON.stringify(open)};\nwindow.MATCH = ${JSON.stringify(hero)};\n`);
+fs.writeFileSync(path.join(site, 'covers.js'), `/* Written by tools/build.mjs on ${new Date().toISOString().slice(0, 10)}. Data and images: IGDB.com. Valorant and League of Legends art: Riot Games. */\nwindow.COVERS = ${JSON.stringify(pics)};\nwindow.OPENS = ${JSON.stringify(open)};\nwindow.MOMENT = ${JSON.stringify(hero)};\n`);
 
 /* ---------- report ---------- */
 const real = G.filter(w => !w.key.startsWith('src_')), miss = real.filter(w => !hit[w.key]), noPic = items.filter(i => !pics[i.key] && !PHOTOS[i.key]);
 const faceless = C.filter(w => !/^[tmwp]:/.test(pics[w.key] || '')), list = (L, f) => L.map(f).join('\n') || 'None', fold = (t, b) => `\n<details><summary>${t}</summary>\n\n${b}\n\n</details>\n`;
-summary(`## KaaTia build\n\nFront page match: **${hero ? hero.a.n + ' or ' + hero.b.n : 'GTA VI or San Andreas'}**.\n\nLibrary: **${all.length} games**. Arena covers: **${real.length - miss.length} of ${real.length}**. Characters with their own picture: **${C.length - faceless.length} of ${C.length}**. Entries with no picture at all: **${noPic.length}**.\n\nTo fix a cover, add its key to \`tools/fixes.json\`.\nOf ${all.length} games: ${['buy', 'age', 'lang', 'dh'].map(k => `${Object.values(more).filter(x => x[k]).length} ${({buy: 'with store links', age: 'with an age rating', lang: 'with languages', dh: 'without an exact day'})[k]}`).join(', ')}.\n` + fold('Games without a cover', list(miss, w => `- \`${w.key}\` ${w.n}${near[w.key]?.length ? ', closest on IGDB: ' + near[w.key].join(', ') : ''}`)) + fold('Matched under a different name or year, worth a look', list(Object.entries(loose), ([k, v]) => `- \`${k}\` ${v}`)) + fold('Characters that show their game instead', list(faceless, w => `- \`${w.key}\` ${w.n}${nearFace[w.key] ? ', on IGDB: ' + nearFace[w.key].join(', ') : ''}`)) + fold('No picture', list(noPic, i => `- \`${i.key}\` ${i.n}`)));
+summary(`## KaaTia build\n\nGame of the moment: **${hero?.n || 'none found, so the page keeps GTA VI'}**. Closest: ${runners.map(x => `${x.g.name} ${Math.round(x.score)} (${x.why}${x.part ? ': ' + x.part.name : ''}, headlines ${x.talk}, Twitch ${x.watched || '-'})`).join('; ')}.\n\nLibrary: **${all.length} games**. Arena covers: **${real.length - miss.length} of ${real.length}**. Characters with their own picture: **${C.length - faceless.length} of ${C.length}**. Entries with no picture at all: **${noPic.length}**.\n\nTo fix a cover, add its key to \`tools/fixes.json\`.\nOf ${all.length} games: ${['buy', 'age', 'lang', 'dh'].map(k => `${Object.values(more).filter(x => x[k]).length} ${({buy: 'with store links', age: 'with an age rating', lang: 'with languages', dh: 'without an exact day'})[k]}`).join(', ')}.\n` + fold('Games without a cover', list(miss, w => `- \`${w.key}\` ${w.n}${near[w.key]?.length ? ', closest on IGDB: ' + near[w.key].join(', ') : ''}`)) + fold('Matched under a different name or year, worth a look', list(Object.entries(loose), ([k, v]) => `- \`${k}\` ${v}`)) + fold('Characters that show their game instead', list(faceless, w => `- \`${w.key}\` ${w.n}${nearFace[w.key] ? ', on IGDB: ' + nearFace[w.key].join(', ') : ''}`)) + fold('No picture', list(noPic, i => `- \`${i.key}\` ${i.n}`)));

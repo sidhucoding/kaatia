@@ -271,6 +271,7 @@ kz=killzone
 arc=arc raiders
 mr,rivals=marvel rivals
 sf6=street fighter 6`.split('\n').forEach(l => { const [a, b] = l.split('='); for (const k of a.split(',')) NICK[k] = b.split('|') });
+window.NICK = NICK; /* the nightly build reads it too, to spot games in headlines */
 const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii', 'xiv', 'xv', 'xvi'], SMALL = new Set(['the', 'of', 'and', 'a', 'an', 'in', 'to', 'for', 'at', 'on', 's']);
 const number = w => ROMAN.indexOf(w) > 0 ? ROMAN.indexOf(w) : /^[1-9]\d*$/.test(w) ? +w : 0, both = n => [String(n), ROMAN[n]].filter(Boolean), clean = q => slug(q).replace(/-/g, ' ');
 /* "cod mw3" becomes [{names: ['call of duty']}, {names: ['modern warfare', …]}, {n: 3}] */

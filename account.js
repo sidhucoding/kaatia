@@ -51,6 +51,13 @@ const ready = (async () => {
 
 const withName = '*,profiles(username,avatar)', flat = L => L.map(({profiles, ...r}) => ({...r, by: profiles?.username || 'player', pic: profiles?.avatar || ''})), mineRow = r => ({...r, by: 'You', user_id: 'me'});
 const byDate = L => L.sort((a, b) => a.updated < b.updated ? 1 : -1);
+/* "me@gmial.com" becomes "me@gmail.com": an address one or two letters away from a big mail service is nearly always a slip, and the email would bounce */
+const typo = mail => {
+  const [who, host = ''] = mail.trim().toLowerCase().split('@'), BIG = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'icloud.com', 'live.com', 'protonmail.com'], REAL = /^(hotmail|outlook|yahoo|live)\.[a-z]{2}(\.[a-z]{2})?$|^(gmx|mail|ymail|email|proton|me|aol|msn)\./;
+  if (!host || BIG.includes(host) || REAL.test(host)) return '';
+  const far = (a, b) => { let P = [...Array(b.length + 1).keys()], Q; for (let i = 1; i <= a.length; i++) { const N = [i]; for (let j = 1; j <= b.length; j++) N[j] = Math.min(P[j] + 1, N[j - 1] + 1, P[j - 1] + (a[i - 1] !== b[j - 1]), i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? Q[j - 2] + 1 : 99); Q = P; P = N } return P[b.length] };
+  const best = BIG.map(b => [far(host, b), b]).sort((a, b) => a[0] - b[0])[0]; return best[0] <= (best[1].length > 8 ? 2 : 1) ? who + '@' + best[1] : '';
+};
 const plain = e => /invalid login/i.test(e.message) ? 'That email and password don’t match.' : /not confirmed/i.test(e.message) ? 'Open the link in the email we sent you first.' : /already registered/i.test(e.message) ? 'That email already has an account. Log in instead.' : /not.authorized/i.test(e.message + e.code) ? 'New accounts by email aren’t open to everyone yet. Try again soon.' : /rate limit|security purposes/i.test(e.message) ? 'Too many emails were sent just now. Wait a little and try again.' : /different from the old/i.test(e.message) ? 'That’s already your password. Pick a new one.' : /weak|pwned/i.test(e.message + e.code) ? 'That password is too easy to guess. Pick another one.' : /reauthentication|recent/i.test(e.message) ? 'Log out, log in again, and then change your password.' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'No connection. Try again in a moment.' : e.message;
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.700 12c1-2 4.300-6 9.300-6s8.300 4 9.300 6c-1 2-4.300 6-9.300 6s-8.300-4-9.300-6Z"/><circle cx="12" cy="12" r="2.800"/></svg>';
 const pass = (t, fresh) => `<label class="f">${t}<span class="pw"><input class="field" name="password" type="password" autocomplete="${fresh ? 'new' : 'current'}-password" ${fresh ? 'placeholder="At least 8 characters"' : ''}><button type="button" aria-label="Show password" aria-pressed="false" data-eye>${EYE}</button></span></label>`;
@@ -95,7 +102,7 @@ const A = window.ACC = {
       e.preventDefault(); const v = Object.fromEntries(new FormData(f)), er = $('.err', f), b = $('.btn.main', f); er.textContent = ''; v.email = v.email.trim();
       if (!/^\S+@\S+\.\S+$/.test(v.email)) return void (er.textContent = 'Enter your email address.');
       if (v.password.length < (up ? 8 : 1)) return void (er.textContent = up ? 'Use at least 8 characters for your password.' : 'Enter your password.');
-      if (up) return A.nameFirst(d, v, page, go);
+      if (up) { const fix = typo(v.email); if (fix && fix !== v.email && A.sure !== v.email) { A.sure = v.email; er.innerHTML = `Did you mean <button type="button" class="link" data-fix>${esc(fix)}</button>? If yours is right, press Continue again.`; $('[data-fix]', er).onclick = () => { f.email.value = fix; er.textContent = ''; f.password.focus() }; return } return A.nameFirst(d, v, page, go) }
       b.disabled = true;
       try {
         const {data, error} = await sb.auth.signInWithPassword({email: v.email, password: v.password});
