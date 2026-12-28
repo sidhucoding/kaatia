@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Collect the site files
@@ -70,18 +70,27 @@ jobs:
       - name: Test the finished site in a real browser
         if: steps.reuse.outputs.yes != '1'
         run: |
+          node --test tests/ops.test.mjs
           npm install --no-save --no-audit --no-fund playwright-core@1.56.1
           CHROME="$(command -v google-chrome)" node --test tests/site.test.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
-      - id: deploy
+      # GitHub sometimes doesn't see a file it was given a second ago, so: a short wait, and a second try
+      - run: sleep 8
+      - id: first
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - id: second
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v5
       - name: Open every page of the live site
         id: live
         run: |
-          node tools/check.mjs after "${{ steps.deploy.outputs.page_url }}" "$(grep -oP 'shell\.js\?v=\K\d+' index.html)"
+          node tools/check.mjs after "${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}" "$(grep -oP 'shell\.js\?v=\K\d+' index.html)"
           if [ "${{ inputs.drill }}" = 'true' ]; then echo 'Practice run: treating this version as broken.'; exit 1; fi
       # this version works, so it is the one to go back to
       - uses: actions/cache/save@v5
@@ -106,6 +115,8 @@ jobs:
         with:
           name: last-good
           path: _site
+      - if: failure() && steps.good.outputs.cache-matched-key != ''
+        run: sleep 15
       - name: Roll back
         id: back
         if: failure() && steps.good.outputs.cache-matched-key != ''
@@ -116,5 +127,5 @@ jobs:
         if: failure() && steps.back.outcome == 'success'
         run: node tools/check.mjs after "${{ steps.back.outputs.page_url }}"
       - name: Ask the database for things a stranger must not get
-        if: github.event.schedule == '59 6 * * *' || github.event_name == 'workflow_dispatch'
+        if: always() && (github.event.schedule == '59 6 * * *' || github.event_name == 'workflow_dispatch')
         run: node tests/live-security.mjs
