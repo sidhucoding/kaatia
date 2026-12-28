@@ -129,5 +129,5 @@ async function refresh() {
   if (a) { RV = a; $('#rv').innerHTML = a.map(r => SOCIAL.review(r)).join('') || '<p class="soft">Nobody has reviewed this yet. Yours could be the first.</p>'; $$('[data-do=review]').forEach(x => x.textContent = my?.body ? 'Edit my review' : 'Write a review') }
   if (b) { LO = b; $('#lo').innerHTML = b.map(r => SOCIAL.loadout(r)).join('') || '<p class="soft">Nobody has shared how they play this yet. Yours could be the first.</p>' }
 }
-start().catch(e => { console.error(e); M.innerHTML = `<div class="wrap page"><div class="none glass"><p>${e.message === 'missing' ? 'That game isn’t in the library. It may be spelled differently.' : 'The game didn’t load. Check your connection and try again.'}</p><a class="btn main" href="games">Browse all games</a></div></div>` });
+start().catch(e => { console.error(e); if (e.message === 'missing') return lost(M, {title: 'This game isn’t in the library', text: 'It may be spelled differently. Try the search at the top, or tap the controller to fix it.', links: [['Browse all games', 'games'], ['New releases', 'games?sort=new&show=new'], ['Front page', './']]}); M.innerHTML = `<div class="wrap page"><div class="none glass"><p>The game didn’t load. Check your connection and try again.</p><a class="btn main" href="games">Browse all games</a></div></div>` });
 }
