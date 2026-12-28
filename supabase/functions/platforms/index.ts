@@ -2,6 +2,7 @@
 // Supabase > Edge Functions > Secrets > OPENXBL_API_KEY and RETRO_API_KEY. A platform without a key shows as "coming soon" on the site.
 // Nobody signs in here: people put a short code on their own Xbox bio or RetroAchievements motto, which only the owner can do.
 // @ts-nocheck
+import {call, log, traced, Resting} from './ops.ts';
 const SITES = ['https://kaatia.com/', 'https://sidhucoding.github.io/kaatia/'];
 const DB = Deno.env.get('SUPABASE_URL');
 const named = (list, old) => { try { const k = JSON.parse(Deno.env.get(list) || '{}'); if (k.default) return k.default } catch { /* older projects */ } return Deno.env.get(old) || '' };
@@ -10,13 +11,13 @@ const KEY = {xbox: 'OPENXBL_API_KEY', retro: 'RETRO_API_KEY'}, NAME = {xbox: 'Xb
 const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin'});
 class Say extends Error { constructor(text, status = 400) { super(text); this.status = status } }
 const db = async (path, init = {}) => {
-  const r = await fetch(`${DB}/rest/v1/${path}`, {...init, headers: {apikey: SECRET, ...(SECRET.startsWith('ey') ? {authorization: 'Bearer ' + SECRET} : {}), 'content-type': 'application/json', ...init.headers}});
+  const r = await call('database', path.split('?')[0], `${DB}/rest/v1/${path}`, {...init, headers: {apikey: SECRET, ...(SECRET.startsWith('ey') ? {authorization: 'Bearer ' + SECRET} : {}), 'content-type': 'application/json', ...init.headers}}, 10000);
   if (!r.ok) throw new Error(`database ${r.status} ${await r.text()}`);
   const t = await r.text(); return t ? JSON.parse(t) : null;
 };
 async function caller(req) {
   const authorization = req.headers.get('authorization') || '';
-  const r = await fetch(DB + '/auth/v1/user', {headers: {apikey: PUBLIC, authorization}}), u = r.ok ? await r.json() : null;
+  const r = await call('accounts', 'user', DB + '/auth/v1/user', {headers: {apikey: PUBLIC, authorization}}), u = r.ok ? await r.json() : null;
   if (!u?.id) throw new Say('Log in first.', 401);
   return u.id;
 }
@@ -34,9 +35,9 @@ async function code(user, platform) {
   return 'KAATIA-' + [...b.slice(0, 8)].map(x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join('');
 }
 const get = async (url, init, who) => {
-  let r; try { r = await fetch(url, {...init, signal: AbortSignal.timeout(20000)}) } catch { throw new Say(`${who} didn’t answer. Try again in a moment.`, 502) } // never log the address: it can hold the key
+  let r; try { r = await call(who, new URL(url).pathname.split('/').slice(0, 4).join('/'), url, init, 20000) } catch (e) { if (e instanceof Resting) throw new Say(`${who} is having trouble right now. Try again in a minute.`, 503); throw new Say(`${who} didn’t answer. Try again in a moment.`, 502) } // never log the address: it can hold the key
   if (r.status === 404) return null;
-  if (!r.ok) { console.error(who, 'answered', r.status); throw new Say(r.status === 429 ? `${who} is busy. Try again in an hour.` : `${who} didn’t answer. Try again in a moment.`, 502) }
+  if (!r.ok) { log('warn', 'said no', {who, status: r.status}); throw new Say(r.status === 429 ? `${who} is busy. Try again in an hour.` : `${who} didn’t answer. Try again in a moment.`, 502) }
   return await r.json().catch(() => null);
 };
 const text = (s, n) => String(s ?? '').slice(0, n), num = v => Number.isFinite(+v) ? Math.max(0, Math.round(+v)) : 0, day = d => { const t = Date.parse(d); return t > 0 ? new Date(t).toISOString().slice(0, 10) : '' };
@@ -44,7 +45,7 @@ const text = (s, n) => String(s ?? '').slice(0, n), num = v => Number.isFinite(+
 /* Xbox, through OpenXBL (xbl.io). Its answers can come wrapped as {content, code} */
 const xbl = async (path, body) => {
   const o = await get('https://api.xbl.io/v2/' + path, {method: body ? 'POST' : 'GET', headers: {'x-authorization': Deno.env.get(KEY.xbox), accept: 'application/json', 'accept-language': 'en-US', ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})}, 'Xbox');
-  if (o && 'content' in o) { if (+o.code === 404) return null; if (+o.code >= 400) { console.error('Xbox answered', o.code); throw new Say('Xbox didn’t answer. Try again in a moment.', 502) } return o.content }
+  if (o && 'content' in o) { if (+o.code === 404) return null; if (+o.code >= 400) { log('warn', 'said no', {who: 'Xbox', status: +o.code}); throw new Say('Xbox didn’t answer. Try again in a moment.', 502) } return o.content }
   return o;
 };
 const xbox = {
@@ -77,7 +78,7 @@ const retro = {
 const P = {xbox, retro};
 const row = (p, g) => { const T = g.games.map(x => x[2]).filter(x => x !== null); return {ext_id: p.ext_id, name: p.name, avatar: p.avatar, points: p.points, total: g.games.length, minutes: T.length ? T.reduce((a, b) => a + b, 0) : null, games: g.games, hidden: g.hidden, synced: new Date().toISOString()} };
 
-Deno.serve(async req => {
+Deno.serve(req => traced('platforms', req, async () => {
   const site = SITES.find(s => new URL(s).origin === req.headers.get('origin')) || SITES[0], headers = cors(site);
   const answer = (o, status = 200) => new Response(JSON.stringify(o), {status, headers});
   if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers});
@@ -111,6 +112,7 @@ Deno.serve(async req => {
     throw new Say('Not found', 404);
   } catch (e) {
     if (e instanceof Say) return answer({error: e.message}, e.status);
-    console.error(e.message); return answer({error: 'Something went wrong. Try again in a moment.'}, 500);
+    if (e instanceof Resting) return answer({error: 'KaaTia is having trouble right now. Try again in a minute.'}, 503);
+    log('error', e.message); return answer({error: 'Something went wrong. Try again in a moment.'}, 500);
   }
-});
+}));

@@ -1,12 +1,13 @@
 // Links a Steam account to a KaaTia account and reads its games. Runs on Supabase, because the Steam key must stay secret:
 // Supabase > Edge Functions > Secrets > STEAM_API_KEY. People sign in on Steam's own page, so their password never reaches us.
 // @ts-nocheck
+import {call, log, traced, Resting} from './ops.ts';
 // the only addresses this answers: the site's own, and the GitHub one it started on
 const SITES = ['https://kaatia.com/', 'https://sidhucoding.github.io/kaatia/'];
 const OPENID = 'https://steamcommunity.com/openid/login', API = 'https://api.steampowered.com/';
 // a Steam key is 32 letters and digits. Spaces, quotes or a line break picked up while pasting are dropped
 const KEY = /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i.exec(Deno.env.get('STEAM_API_KEY') || '')?.[0] || '';
-if (!KEY) console.error('STEAM_API_KEY', Deno.env.get('STEAM_API_KEY') ? 'is saved, but it is not a Steam key (32 letters and digits)' : 'is missing');
+if (!KEY) log('error', 'STEAM_API_KEY ' + (Deno.env.get('STEAM_API_KEY') ? 'is saved, but it is not a Steam key (32 letters and digits)' : 'is missing'));
 const DB = Deno.env.get('SUPABASE_URL');
 const named = (list, old) => { try { const k = JSON.parse(Deno.env.get(list) || '{}'); if (k.default) return k.default } catch { /* older projects */ } return Deno.env.get(old) || '' };
 const PUBLIC = named('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), SECRET = named('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY');
@@ -14,13 +15,13 @@ const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'acc
 class Say extends Error { constructor(text, status = 400) { super(text); this.status = status } }
 
 const db = async (path, init = {}) => {
-  const r = await fetch(`${DB}/rest/v1/${path}`, {...init, headers: {apikey: SECRET, ...(SECRET.startsWith('ey') ? {authorization: 'Bearer ' + SECRET} : {}), 'content-type': 'application/json', ...init.headers}});
+  const r = await call('database', path.split('?')[0], `${DB}/rest/v1/${path}`, {...init, headers: {apikey: SECRET, ...(SECRET.startsWith('ey') ? {authorization: 'Bearer ' + SECRET} : {}), 'content-type': 'application/json', ...init.headers}}, 10000);
   if (!r.ok) throw new Error(`database ${r.status} ${await r.text()}`);
   const t = await r.text(); return t ? JSON.parse(t) : null;
 };
 const steam = async (path, q) => {
-  const r = await fetch(`${API}${path}/?${new URLSearchParams({key: KEY, format: 'json', ...q})}`, {signal: AbortSignal.timeout(12000)});
-  if (!r.ok) console.error('Steam answered', r.status, 'to', path); // never log the address: it holds the key
+  const r = await call('steam', path, `${API}${path}/?${new URLSearchParams({key: KEY, format: 'json', ...q})}`);
+  if (!r.ok) log('warn', 'Steam said no', {status: r.status, path}); // never log the address: it holds the key
   if (r.status === 401 || r.status === 403) throw Object.assign(new Say('Steam didn’t accept KaaTia’s key. The site’s owner needs to save a new one.', 502), {refused: true});
   if (!r.ok) throw new Say(r.status === 429 ? 'Steam is busy. Try again in a few minutes.' : 'Steam didn’t answer. Try again in a moment.', 502);
   const o = await r.json(); return o.response || o;
@@ -46,7 +47,7 @@ async function game(user, apps) {
 }
 async function caller(req) {
   const authorization = req.headers.get('authorization') || '';
-  const r = await fetch(DB + '/auth/v1/user', {headers: {apikey: PUBLIC, authorization}}), u = r.ok ? await r.json() : null;
+  const r = await call('accounts', 'user', DB + '/auth/v1/user', {headers: {apikey: PUBLIC, authorization}}), u = r.ok ? await r.json() : null;
   if (!u?.id) throw new Say('Log in first.', 401);
   return u.id;
 }
@@ -60,7 +61,7 @@ async function proven(p, state) {
   if (!(Math.abs(Date.now() - Date.parse(g('response_nonce').slice(0, 20))) < 10 * 6e4)) throw new Say('That Steam sign-in took too long. Try connecting again.');
   const body = new URLSearchParams(); for (const [k, v] of Object.entries(p)) if (/^openid\.[\w.]{1,60}$/.test(k) && String(v).length < 3000) body.set(k, String(v));
   body.set('openid.mode', 'check_authentication');
-  const t = await (await fetch(OPENID, {method: 'POST', body, signal: AbortSignal.timeout(12000)})).text();
+  const t = await (await call('steam sign-in', 'check', OPENID, {method: 'POST', body})).text();
   if (!/(^|\n)is_valid:true(\n|$)/.test(t)) throw bad;
   return id;
 }
@@ -72,7 +73,7 @@ async function read(id) {
     games: L.slice(0, 4000).map(g => [g.appid, String(g.name).slice(0, 120), g.playtime_forever || 0, g.playtime_2weeks || 0])}; // [app, name, minutes, minutes in the last two weeks]
 }
 
-Deno.serve(async req => {
+Deno.serve(req => traced('steam', req, async () => {
   const site = SITES.find(s => new URL(s).origin === req.headers.get('origin')) || SITES[0], headers = cors(site);
   const answer = (o, status = 200) => new Response(JSON.stringify(o), {status, headers});
   if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers});
@@ -102,6 +103,7 @@ Deno.serve(async req => {
     throw new Say('Not found', 404);
   } catch (e) {
     if (e instanceof Say) return answer({error: e.message}, e.status);
-    console.error(e.message); return answer({error: 'Something went wrong with Steam. Try again in a moment.'}, 500);
+    if (e instanceof Resting) return answer({error: e.who.startsWith('steam') ? 'Steam is having trouble right now. Try again in a minute.' : 'KaaTia is having trouble right now. Try again in a minute.'}, 503);
+    log('error', e.message); return answer({error: 'Something went wrong with Steam. Try again in a moment.'}, 500);
   }
-});
+}));
