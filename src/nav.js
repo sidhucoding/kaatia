@@ -1,7 +1,7 @@
 /* Moving between pages without loading the site again. The game logic uses NAV.href = ... where it once used location.href. */
 import {useSyncExternalStore} from 'react';
 import HEADS from './heads.json';
-const PAGES = ['', 'arenas', 'games', 'game', 'news', 'community', 'profile', 'quiz', 'feedback', 'changelog', 'terms', 'privacy', 'credits'], DOORS = ['login', 'signup', 'welcome', 'confirm'];
+const PAGES = ['', 'arenas', 'games', 'game', 'news', 'community', 'profile', 'quiz', 'feedback', 'changelog', 'terms', 'privacy', 'credits', 'admin'], DOORS = ['login', 'signup', 'welcome', 'confirm'];
 export const nameOf = path => path.split('/').pop().replace(/\.html$/, '').replace(/^index$/, '');
 /* the account code looks at which page this is as soon as it starts, before React has drawn anything */
 document.body.dataset.page = (HEADS[nameOf(location.pathname) || 'index'] || HEADS[404]).page;

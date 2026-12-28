@@ -11,6 +11,7 @@ const PAGES = {
   '': lazy(withCovers(() => import('./pages/Home.jsx'))), arenas: lazy(withCovers(() => import('./pages/Arenas.jsx'))), game: lazy(withCovers(() => import('./pages/Game.jsx'))), profile: lazy(withCovers(() => import('./pages/Profile.jsx'))),
   games: lazy(() => import('./pages/Games.jsx')), quiz: lazy(() => import('./pages/Quiz.jsx')), news: lazy(() => import('./pages/News.jsx')), community: lazy(() => import('./pages/Community.jsx')), feedback: lazy(() => import('./pages/Feedback.jsx')),
   changelog: lazy(() => import('./pages/Changelog.jsx')), terms: lazy(() => import('./pages/Terms.jsx')), privacy: lazy(() => import('./pages/Privacy.jsx')), credits: lazy(() => import('./pages/Credits.jsx')),
+  admin: lazy(() => import('./pages/Admin.jsx')),
   login: lazy(() => import('./pages/Door.jsx')), signup: lazy(() => import('./pages/Door.jsx')), welcome: lazy(() => import('./pages/Door.jsx')), confirm: lazy(() => import('./pages/Door.jsx')), 404: lazy(() => import('./pages/Lost.jsx'))
 };
 /* runs before the page below it draws: its styles, its title, and a clean start */

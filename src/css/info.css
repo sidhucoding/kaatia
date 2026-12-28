@@ -14,3 +14,7 @@
 .full .lg h2{margin:0 0 12px;font-size:clamp(26px,2vw,32px);text-wrap:balance;scroll-margin-top:110px}.lg p{max-width:86ch;margin-inline:auto;text-wrap:balance}.lg ul{width:fit-content;max-width:100%;margin:14px auto;text-align:left}.lg ul+p{margin-top:14px}.lg>section>:last-child{margin-bottom:0}
 .lg .s6 ul{columns:2;column-gap:56px}.lg .s6 #photos{width:auto;columns:3 300px;column-gap:40px}.lg li{break-inside:avoid}.lg .tbl{text-align:left}
 @media(max-width:760px){.lg .s6 ul{columns:1}.lg{gap:12px}}
+/* the admin page */
+#adm>h2{font-size:32px;margin:44px 0 14px}.ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin-top:22px}.ops section{padding:20px;border-radius:22px}.ops h2{font-size:24px;margin-bottom:8px}.ops p{color:var(--soft)}.ops b{font-size:18px}.ops .good b{color:var(--sea)}.ops .bad b,.tbl .slow{color:var(--coral)}
+#adm .head+.none{margin-top:22px}.alr{display:grid;gap:8px;padding-left:20px}.fbr.one{grid-template-columns:minmax(0,1fr);padding:20px}.fbr.one h3{font-size:19px}.fbr.one h3 a{color:var(--gold)}.fbr.one .row{margin-top:14px}#adm .tbl .field{min-width:150px}
+@media(max-width:640px){#adm .head .btn{width:100%}#adm .tbl table{min-width:460px}}
