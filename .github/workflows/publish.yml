@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      drill:
+        description: 'Practice: pretend the new version is broken, and check that the last good one comes back'
+        type: boolean
+        default: false
   schedule:
     - cron: '59 6 * * *'           # every night at 11:59 pm Pacific (6:59 UTC): all games, scores, covers, new releases and the front page match
     - cron: '47 0-5,8-23 * * *'    # every hour, just the headlines, streams and schedules
@@ -62,12 +67,54 @@ jobs:
         with:
           path: library
           key: library-${{ github.run_id }}
+      - name: Test the finished site in a real browser
+        if: steps.reuse.outputs.yes != '1'
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.56.1
+          CHROME="$(command -v google-chrome)" node --test tests/site.test.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v5
-      - name: Open every page once, at night
+      - name: Open every page of the live site
+        id: live
+        run: |
+          node tools/check.mjs after "${{ steps.deploy.outputs.page_url }}" "$(grep -oP 'shell\.js\?v=\K\d+' index.html)"
+          if [ "${{ inputs.drill }}" = 'true' ]; then echo 'Practice run: treating this version as broken.'; exit 1; fi
+      # this version works, so it is the one to go back to
+      - uses: actions/cache/save@v5
+        if: success() && steps.reuse.outputs.yes != '1'
+        with:
+          path: _site
+          key: good-${{ github.run_id }}
+      # it doesn't work: put the last good version back. The run still ends as failed, so GitHub emails the owner
+      - name: Clear the broken version away
+        if: failure() && steps.live.outcome == 'failure'
+        run: rm -rf _site
+      - name: Fetch the last good version
+        id: good
+        if: failure() && steps.live.outcome == 'failure'
+        uses: actions/cache/restore@v5
+        with:
+          path: _site
+          key: good-none
+          restore-keys: good-
+      - uses: actions/upload-pages-artifact@v5
+        if: failure() && steps.good.outputs.cache-matched-key != ''
+        with:
+          name: last-good
+          path: _site
+      - name: Roll back
+        id: back
+        if: failure() && steps.good.outputs.cache-matched-key != ''
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: last-good
+      - name: Open every page after going back
+        if: failure() && steps.back.outcome == 'success'
+        run: node tools/check.mjs after "${{ steps.back.outputs.page_url }}"
+      - name: Ask the database for things a stranger must not get
         if: github.event.schedule == '59 6 * * *' || github.event_name == 'workflow_dispatch'
-        run: node tools/check.mjs after "${{ steps.deploy.outputs.page_url }}"
+        run: node tests/live-security.mjs

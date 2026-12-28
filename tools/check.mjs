@@ -8,9 +8,9 @@ if (mode === 'before') {
   if (n.length < o.length * .9) { say(`Only ${n.length} games came back, and there were ${o.length}. The site stays as it was.`); process.exit(1) }
   say(`Games: ${o.length} before, ${n.length} now. New: ${fresh.slice(0, 30).map(g => g[1]).join(', ') || 'none'}${fresh.length > 30 ? ` and ${fresh.length - 30} more` : ''}.`);
 } else {
-  const home = a.replace(/\/?$/, '/'), bad = [], pages = fs.readdirSync('.').filter(f => f.endsWith('.html') && f !== '404.html').map(f => f === 'index.html' ? '' : f.replace('.html', ''));
+  const want = b, home = a.replace(/\/?$/, '/'), bad = [], pages = fs.readdirSync('.').filter(f => f.endsWith('.html') && f !== '404.html').map(f => f === 'index.html' ? '' : f.replace('.html', ''));
   for (const p of [...pages, 'data/library.json', 'data/now.json', 'data/steam.json', 'covers.js', 'data/g/0.json']) {
-    let ok = false, why = ''; for (let t = 0; t < 3 && !ok; t++) { try { const r = await fetch(home + p, {signal: AbortSignal.timeout(20000)}), x = await r.text(); ok = r.ok && x.length > 300; why = r.status } catch (e) { why = e.name } if (!ok) await new Promise(r => setTimeout(r, 4000)) }
+    let ok = false, why = ''; for (let t = 0; t < 6 && !ok; t++) { try { const r = await fetch(home + p, {signal: AbortSignal.timeout(20000)}), x = await r.text(); ok = r.ok && x.length > 300 && !(want && /(^|\/)[a-z]*$/.test(p) && !x.includes('?v=' + want)); /* a page must also be the new version */ why = r.status } catch (e) { why = e.name } if (!ok) await new Promise(r => setTimeout(r, 8000)) }
     if (!ok) bad.push(`${p || 'front page'} (${why})`);
   }
   say(bad.length ? 'Not opening: ' + bad.join(', ') : `All ${pages.length} pages and their data open.`); process.exit(bad.length ? 1 : 0);

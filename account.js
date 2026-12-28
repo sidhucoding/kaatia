@@ -12,6 +12,18 @@ let D = blank(); try { D = {...D, ...JSON.parse(localStorage.getItem(KEY) || '{}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(D)) } catch (e) { throw new Error('Your browser is blocking storage, so this couldn’t be saved.') } };
 const bus = new Set(), tell = () => bus.forEach(f => f());
 const slim = g => ({game: g.game, name: String(g.name).slice(0, 200), cover: g.cover || ''});
+/* requests to the accounts service give up after 15 seconds (a picture upload gets 60). After 4 failures in a row it is left alone for 20 seconds, so a page never hangs */
+let down = 0, rest = 0;
+const net = async (url, init = {}) => {
+  if (Date.now() < rest) throw new TypeError('Failed to fetch');
+  const t = AbortSignal.timeout(/\/storage\//.test(url?.url || url) ? 60000 : 15000), signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, t]) : t;
+  try { const r = await fetch(url, {...init, signal}); if (r.status >= 502 && r.status <= 504) throw new TypeError('Failed to fetch'); down = 0; return r }
+  catch (e) { if (init.signal?.aborted) throw e; if (++down >= 4) { rest = Date.now() + 20000; down = 0 } throw new TypeError('Failed to fetch') }
+};
+/* the same thing sent twice (a double press, or a retry after a lost connection) is saved once: it keeps one id until it has been saved */
+const IDS = new Map(), idFor = (kind, r) => { const {updated, ...x} = r, k = kind + JSON.stringify(x); if (!IDS.has(k)) IDS.set(k, uid()); return [IDS.get(k), () => IDS.delete(k)] };
+const once = {onConflict: 'id', ignoreDuplicates: true}, asId = id => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : uid();
+const add = async (table, r) => { const [id, done] = idFor(table, r); await must(sb.from(table).upsert({id, ...r}, once)); done(); return id };
 let sb = null, asked = null, me = cloud ? null : {id: 'me', name: 'You', device: true}, providers = {};
 
 const must = async q => { const {data, error} = await q; if (error) throw new Error(/JWT|session/i.test(error.message) ? 'Your login has expired. Log in again.' : error.code === 'P0001' /* the database's own words, see schema.sql */ || /reached the limit/.test(error.message) ? error.message : /duplicate key.*profiles_name/.test(error.message) ? 'That username is taken.' : /Failed to fetch|NetworkError|Load failed/i.test(error.message) ? 'No connection. Try again in a moment.' : 'That didn’t work: ' + error.message); return data };
@@ -27,8 +39,8 @@ async function moveIn() {
     if (L.r.length) await must(sb.from('reviews').upsert(L.r.map(({game, name, cover, rating, body, spoiler}) => ({user_id: me.id, game, name, cover, rating, body, spoiler})), {onConflict: 'user_id,game', ignoreDuplicates: true}));
     if (L.s.length) await must(sb.from('shelf').upsert(L.s.map(({game, name, cover, status}) => ({user_id: me.id, game, name, cover, status})), {onConflict: 'user_id,game', ignoreDuplicates: true}));
     D.reviews = {}; D.shelf = {}; keep();
-    while (D.lists.length) { const l = D.lists[0], n = await must(sb.from('lists').insert({title: l.title, note: l.note}).select('id').single()); if (l.items.length) await must(sb.from('list_items').insert(l.items.map(i => ({list_id: n.id, ...slim(i)})))); D.lists.shift(); keep() }
-    if (L.o.length) await must(sb.from('loadouts').insert(L.o.map(({game, name, cover, title, slots, note}) => ({game, name, cover, title, slots, note})))); D.loadouts = []; keep();
+    while (D.lists.length) { const l = D.lists[0], id = l.id = asId(l.id); keep(); await must(sb.from('lists').upsert({id, title: l.title, note: l.note}, once)); if (l.items.length) await must(sb.from('list_items').upsert(l.items.map(i => ({list_id: id, ...slim(i)})), {onConflict: 'list_id,game', ignoreDuplicates: true})); D.lists.shift(); keep() }
+    if (L.o.length) { L.o.forEach(o => { o.id = asId(o.id) }); keep(); await must(sb.from('loadouts').upsert(L.o.map(({id, game, name, cover, title, slots, note}) => ({id, game, name, cover, title, slots, note})), once)) }; D.loadouts = []; keep();
     if (L.f.length) await must(sb.from('feedback').insert(L.f.map(({kind, title, body}) => ({kind, title, body})))); D.feedback = []; D.votes = {}; keep();
     toast('What you saved on this device is now in your account.');
   } catch (e) { toast('Some things saved on this device haven’t moved to your account yet.') }
@@ -36,8 +48,8 @@ async function moveIn() {
 const ready = (async () => {
   if (!cloud) return;
   await new Promise((y, n) => { const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = y; s.onerror = () => n(new Error('Accounts didn’t load. Reload the page.')); document.head.append(s) });
-  sb = window.supabase.createClient(C.supabaseUrl.replace(/\/$/, ''), C.supabaseKey, {auth: {flowType: 'pkce'}});
-  asked = fetch(C.supabaseUrl.replace(/\/$/, '') + '/auth/v1/settings', {headers: {apikey: C.supabaseKey}}).then(r => r.json()).then(s => { providers = {...s.external, confirm: !s.mailer_autoconfirm} }).catch(() => { providers = {email: true} });
+  sb = window.supabase.createClient(C.supabaseUrl.replace(/\/$/, ''), C.supabaseKey, {auth: {flowType: 'pkce'}, global: {fetch: net}});
+  asked = net(C.supabaseUrl.replace(/\/$/, '') + '/auth/v1/settings', {headers: {apikey: C.supabaseKey}}).then(r => r.json()).then(s => { providers = {...s.external, confirm: !s.mailer_autoconfirm} }).catch(() => { providers = {email: true} });
   const {data} = await sb.auth.getSession(); await who(data.session).catch(() => {});
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s?.user && s.user.id !== me?.id) setTimeout(async () => { await who(s).catch(() => {}); if (me?.named) await moveIn(); tell() }, 0); if (ev === 'SIGNED_OUT' && me) { me = null; tell() } });
   /* new here through Google or Discord: a username comes first, whatever page they land on */
@@ -75,7 +87,7 @@ const nameOk = async n => { const k = await nameState(n); if (k !== 'ok' && k !=
 /* the parts that need a secret key run on Supabase, where the keys are kept */
 const ask = async (body, fn = 'steam') => {
   const {data} = await sb.auth.getSession(); let r;
-  try { r = await fetch(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn, {method: 'POST', headers: {apikey: C.supabaseKey, authorization: 'Bearer ' + data.session?.access_token, 'content-type': 'application/json'}, body: JSON.stringify(body)}) } catch (e) { throw new Error('No connection. Try again in a moment.') }
+  try { r = await net(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn, {method: 'POST', headers: {apikey: C.supabaseKey, authorization: 'Bearer ' + data.session?.access_token, 'content-type': 'application/json'}, body: JSON.stringify(body)}) } catch (e) { throw new Error('No connection. Try again in a moment.') }
   const o = await r.json().catch(() => ({})); if (!r.ok) throw new Error(o.error || 'Something went wrong. Try again in a moment.'); return o;
 };
 const A = window.ACC = {
@@ -237,12 +249,12 @@ const A = window.ACC = {
   async setStatus(g, status) { if (sb) await must(status ? sb.from('shelf').upsert({...slim(g), status, user_id: me.id, updated: now()}, {onConflict: 'user_id,game'}) : sb.from('shelf').delete().eq('user_id', me.id).eq('game', g.game)); else { if (status) D.shelf[g.game] = {...slim(g), status, updated: now()}; else delete D.shelf[g.game]; keep() } tell() },
 
   async lists({user, limit = 100} = {}) { await ready; if (!sb) return byDate(D.lists.map(mineRow)); let q = sb.from('lists').select(withName + ',items:list_items(game,name,cover,added)').order('updated', {ascending: false}).limit(limit); if (user) q = q.eq('user_id', user); return flat(await must(q)).map(l => ({...l, items: l.items.sort((a, b) => a.added < b.added ? -1 : 1)})) },
-  async saveList({id, title, note = ''}) { clean(title, note); const r = {title: title.trim(), note: note.trim(), updated: now()}; if (sb) { id = id ? (await must(sb.from('lists').update(r).eq('id', id)), id) : (await must(sb.from('lists').insert(r).select('id').single())).id } else { const l = D.lists.find(l => l.id === id); if (l) Object.assign(l, r); else D.lists.push({...r, id: id = uid(), items: []}); keep() } tell(); return id },
+  async saveList({id, title, note = ''}) { clean(title, note); const r = {title: title.trim(), note: note.trim(), updated: now()}; if (sb) { id = id ? (await must(sb.from('lists').update(r).eq('id', id)), id) : await add('lists', r) } else { const l = D.lists.find(l => l.id === id); if (l) Object.assign(l, r); else D.lists.push({...r, id: id = uid(), items: []}); keep() } tell(); return id },
   async dropList(id) { if (sb) await must(sb.from('lists').delete().eq('id', id)); else { D.lists = D.lists.filter(l => l.id !== id); keep() } tell() },
   async inList(id, g, on) { if (sb) { await must(on ? sb.from('list_items').upsert({list_id: id, ...slim(g)}, {onConflict: 'list_id,game', ignoreDuplicates: true}) : sb.from('list_items').delete().eq('list_id', id).eq('game', g.game)); await must(sb.from('lists').update({updated: now()}).eq('id', id)) } else { const l = D.lists.find(l => l.id === id); l.items = l.items.filter(i => i.game !== g.game); if (on) l.items.push({...slim(g), added: now()}); l.updated = now(); keep() } tell() },
 
   async loadouts({game, user, limit = 60} = {}) { await ready; if (!sb) return byDate(D.loadouts.filter(l => !game || l.game === game).map(mineRow)); let q = sb.from('loadouts').select(withName).order('updated', {ascending: false}).limit(limit); if (game) q = q.eq('game', game); if (user) q = q.eq('user_id', user); return flat(await must(q)) },
-  async saveLoadout(g, {id, title, slots, note}) { clean(title, note, ...slots.flat()); const r = {...slim(g), title: title.trim(), slots, note: note.trim(), updated: now()}; if (sb) await must(id ? sb.from('loadouts').update(r).eq('id', id) : sb.from('loadouts').insert(r)); else { const l = D.loadouts.find(l => l.id === id); if (l) Object.assign(l, r); else D.loadouts.push({...r, id: uid()}); keep() } tell() },
+  async saveLoadout(g, {id, title, slots, note}) { clean(title, note, ...slots.flat()); const r = {...slim(g), title: title.trim(), slots, note: note.trim(), updated: now()}; if (sb) id ? await must(sb.from('loadouts').update(r).eq('id', id)) : await add('loadouts', r); else { const l = D.loadouts.find(l => l.id === id); if (l) Object.assign(l, r); else D.loadouts.push({...r, id: uid()}); keep() } tell() },
   async dropLoadout(id) { if (sb) await must(sb.from('loadouts').delete().eq('id', id)); else { D.loadouts = D.loadouts.filter(l => l.id !== id); keep() } tell() },
   /* the feedback board. mine = this person gave it a point */
   async feedback() { await ready; if (cloud && !sb) throw new Error('Feedback didn’t load. Reload the page.'); if (!sb) return D.feedback.map(f => ({...f, by: 'You', user_id: 'me', mine: !!D.votes[f.id], points: D.votes[f.id] ? 1 : 0})); const q = s => sb.from('feedback').select('*,profiles!feedback_user_id_fkey(username),feedback_votes(user_id)').order(s, {ascending: false}).limit(400), [a, b] = await Promise.all([must(q('points')), must(q('created'))]); return [...new Map([...a, ...b].map(f => [f.id, f])).values()].map(({profiles, feedback_votes, ...f}) => ({...f, by: profiles?.username || 'player', mine: feedback_votes.length > 0})) },
