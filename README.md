@@ -53,6 +53,9 @@ Links leave out `.html`: GitHub Pages opens `profile.html` when someone asks for
 ### Game of the moment
 The front page opens with one game, chosen every night by `tools/hero.mjs`: new releases, games with a new chapter or online part, and games that are all over the headlines. Twitch's most watched list and IGDB's popularity numbers add to the score. The build report shows the winner and the runners-up.
 
+### Emails
+`tools/emails.mjs` writes the emails Supabase sends (sign-up, password reset and so on) to `supabase/emails`, with their subjects in `subjects.md`. They are pasted by hand into Supabase > Authentication > Emails. Their header picture is `icons/email-top.jpg`, so keep it at that address.
+
 ### Short names in search
 `nick.js` holds the short names players use (`gta=grand theft auto`), one line for each, and the matching for every search box. Add a line to teach it a new one.
 

@@ -1,0 +1,13 @@
+- **Confirm sign up** (`confirm-sign-up.html`): Welcome to KaaTia! Confirm your email
+- **Invite user** (`invite-user.html`): You’re invited to KaaTia
+- **Magic link or OTP** (`magic-link.html`): Your KaaTia login link
+- **Change email address** (`change-email.html`): Confirm your new email for KaaTia
+- **Reset password** (`reset-password.html`): Reset your KaaTia password
+- **Reauthentication** (`reauthentication.html`): {{ .Token }} is your KaaTia code
+- **Password changed** (`password-changed.html`): Your KaaTia password was changed
+- **Email address changed** (`email-changed.html`): Your KaaTia email was changed
+- **Phone number changed** (`phone-changed.html`): Your KaaTia phone number was changed
+- **Sign-in method linked** (`sign-in-linked.html`): A new way to log in to KaaTia was added
+- **Sign-in method removed** (`sign-in-removed.html`): A way to log in to KaaTia was removed
+- **MFA method added** (`mfa-added.html`): Extra login protection was added on KaaTia
+- **MFA method removed** (`mfa-removed.html`): Extra login protection was removed on KaaTia
