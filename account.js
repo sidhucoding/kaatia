@@ -14,11 +14,16 @@ const bus = new Set(), tell = () => bus.forEach(f => f());
 const slim = g => ({game: g.game, name: String(g.name).slice(0, 200), cover: g.cover || ''});
 /* requests to the accounts service give up after 15 seconds (a picture upload gets 60). After 4 failures in a row it is left alone for 20 seconds, so a page never hangs */
 let down = 0, rest = 0;
+/* how long requests take, without saying whose: a name such as "get rest/reviews", the time, and whether it worked. Sent in one go when the page is put away */
+const T = [], timed = (url, method, at, ok) => { const p = /\/(rest|auth|storage|functions)\/v1\/([a-z0-9_-]*)(\/[a-z0-9_-]+)?/i.exec(url?.url || url); if (!p || /timings_add/.test(p[0]) || T.length >= 60) return; T.push([`${(method || 'GET').toLowerCase()} ${p[1]}/${(p[2] + (p[2] === 'rpc' ? p[3] || '' : '')).toLowerCase() || 'other'}`.slice(0, 50), Math.round(performance.now() - at), ok ? 1 : 0]) };
+const sendTimes = () => { if (!T.length || !cloud) return; const list = T.splice(0); try { fetch(C.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/timings_add', {method: 'POST', keepalive: true, headers: {apikey: C.supabaseKey, 'content-type': 'application/json'}, body: JSON.stringify({list})}).catch(() => {}) } catch {} };
+document.addEventListener('visibilitychange', () => { if (document.hidden) sendTimes() }); addEventListener('pagehide', sendTimes);
 const net = async (url, init = {}) => {
+  const at = performance.now();
   if (Date.now() < rest) throw new TypeError('Failed to fetch');
   const t = AbortSignal.timeout(/\/storage\//.test(url?.url || url) ? 60000 : 15000), signal = init.signal && AbortSignal.any ? AbortSignal.any([init.signal, t]) : t;
-  try { const r = await fetch(url, {...init, signal}); if (r.status >= 502 && r.status <= 504) throw new TypeError('Failed to fetch'); down = 0; return r }
-  catch (e) { if (init.signal?.aborted) throw e; if (++down >= 4) { rest = Date.now() + 20000; down = 0 } throw new TypeError('Failed to fetch') }
+  try { const r = await fetch(url, {...init, signal}); if (r.status >= 502 && r.status <= 504) throw new TypeError('Failed to fetch'); down = 0; timed(url, init.method, at, r.status < 500); return r }
+  catch (e) { if (init.signal?.aborted) throw e; timed(url, init.method, at, false); if (++down >= 4) { rest = Date.now() + 20000; down = 0 } throw new TypeError('Failed to fetch') }
 };
 /* the same thing sent twice (a double press, or a retry after a lost connection) is saved once: it keeps one id until it has been saved */
 const IDS = new Map(), idFor = (kind, r) => { const {updated, ...x} = r, k = kind + JSON.stringify(x); if (!IDS.has(k)) IDS.set(k, uid()); return [IDS.get(k), () => IDS.delete(k)] };
@@ -87,7 +92,9 @@ const nameOk = async n => { const k = await nameState(n); if (k !== 'ok' && k !=
 /* the parts that need a secret key run on Supabase, where the keys are kept */
 const ask = async (body, fn = 'steam') => {
   const {data} = await sb.auth.getSession(); let r;
-  try { r = await net(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn, {method: 'POST', headers: {apikey: C.supabaseKey, authorization: 'Bearer ' + data.session?.access_token, 'content-type': 'application/json'}, body: JSON.stringify(body)}) } catch (e) { throw new Error('No connection. Try again in a moment.') }
+  const safe = /^(link|sync)$/.test(body.action), send = () => net(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn, {method: 'POST', headers, body: JSON.stringify(body)}), headers = {apikey: C.supabaseKey, authorization: 'Bearer ' + data.session?.access_token, 'content-type': 'application/json'};
+  if (safe) headers['idempotency-key'] = asId(''); /* tried a second time after a lost connection, it is still done once */
+  try { r = await send().catch(e => { if (!safe) throw e; return new Promise(d => setTimeout(d, 1200)).then(send) }) } catch (e) { throw new Error('No connection. Try again in a moment.') }
   const o = await r.json().catch(() => ({})); if (!r.ok) throw new Error(o.error || 'Something went wrong. Try again in a moment.'); return o;
 };
 const A = window.ACC = {
@@ -258,9 +265,12 @@ const A = window.ACC = {
   async dropLoadout(id) { if (sb) await must(sb.from('loadouts').delete().eq('id', id)); else { D.loadouts = D.loadouts.filter(l => l.id !== id); keep() } tell() },
   /* the feedback board. mine = this person gave it a point */
   async feedback() { await ready; if (cloud && !sb) throw new Error('Feedback didn’t load. Reload the page.'); if (!sb) return D.feedback.map(f => ({...f, by: 'You', user_id: 'me', mine: !!D.votes[f.id], points: D.votes[f.id] ? 1 : 0})); const q = s => sb.from('feedback').select('*,profiles!feedback_user_id_fkey(username),feedback_votes(user_id)').order(s, {ascending: false}).limit(400), [a, b] = await Promise.all([must(q('points')), must(q('created'))]); return [...new Map([...a, ...b].map(f => [f.id, f])).values()].map(({profiles, feedback_votes, ...f}) => ({...f, by: profiles?.username || 'player', mine: feedback_votes.length > 0})) },
-  async saveFeedback({id, kind, title, body}) { clean(title, body); const r = {kind, title, body}; if (sb) await must(id ? sb.from('feedback').update(r).eq('id', id) : sb.from('feedback').insert(r)); else { const f = D.feedback.find(f => f.id === id); if (f) Object.assign(f, r); else D.feedback.push({...r, id: uid(), status: 'open', created: now()}); keep() } },
+  async saveFeedback({id, kind, title, body}) { clean(title, body); const r = {kind, title, body}; if (sb) id ? await must(sb.from('feedback').update(r).eq('id', id)) : await add('feedback', r); else { const f = D.feedback.find(f => f.id === id); if (f) Object.assign(f, r); else D.feedback.push({...r, id: uid(), status: 'open', created: now()}); keep() } },
   async dropFeedback(id) { if (sb) await must(sb.from('feedback').delete().eq('id', id)); else { D.feedback = D.feedback.filter(f => f.id !== id); delete D.votes[id]; keep() } },
   async vote(id, on) { if (sb) await must(on ? sb.from('feedback_votes').upsert({post: id, user_id: me.id}, {onConflict: 'post,user_id', ignoreDuplicates: true}) : sb.from('feedback_votes').delete().eq('post', id).eq('user_id', me.id)); else { if (on) D.votes[id] = 1; else delete D.votes[id]; keep() } },
+  /* only the site's admin. The database checks that itself, for every one of these */
+  async isAdmin() { await ready; if (!sb || !me) return false; try { return await must(sb.rpc('is_admin')) === true } catch { return false } },
+  admin: {overview: () => must(sb.rpc('admin_overview')), reports: () => must(sb.rpc('admin_reports')), decide: (report, remove) => must(sb.rpc('admin_decide', {report, remove})), status: (post, new_status) => must(sb.rpc('admin_status', {post, new_status}))},
   async report(kind, target, reason) { const {error} = await sb.from('reports').insert({kind, target, reason}); if (error && !/duplicate/.test(error.message)) throw new Error('The report wasn’t sent. Try again.') },
 
   /* Steam: whose account it is gets confirmed on Steam's own page, then its games are read on the server */

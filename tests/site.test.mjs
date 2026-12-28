@@ -2,7 +2,7 @@
    node --test tests/site.test.mjs   (SITE = the folder to test, CHROME = the browser) */
 import {test, before, after} from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import {chromium} from 'playwright-core'; import {serve} from './serve.mjs';
-const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), PAGES = ['', 'games', 'game?g=grand-theft-auto-vi', 'arenas', 'news', 'community', 'profile', 'quiz', 'feedback', 'changelog', 'terms', 'privacy', 'credits', 'login', 'signup'];
+const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), PAGES = ['', 'games', 'game?g=grand-theft-auto-vi', 'arenas', 'news', 'community', 'profile', 'quiz', 'feedback', 'changelog', 'terms', 'privacy', 'credits', 'login', 'signup', 'admin'];
 let site, chrome;
 before(async () => { site = await serve(process.env.SITE || '_site'); chrome = await chromium.launch({executablePath: process.env.CHROME || '/usr/bin/google-chrome'}) });
 after(async () => { await chrome?.close(); site?.close() });
@@ -27,6 +27,8 @@ test('the same list or loadout sent twice is saved once', async () => {
   const v = await visit(); await v.go('games'); await join(v.p); await v.go('games');
   const n = await v.p.evaluate(async () => { const l = {title: 'Twice', note: ''}, g = {game: 'elden-ring', name: 'Elden Ring', cover: ''}, o = {title: 'Both', slots: [['Weapon', 'Sword']], note: ''}; await Promise.all([ACC.saveList(l), ACC.saveList(l), ACC.saveLoadout(g, o), ACC.saveLoadout(g, o)]); const D = JSON.parse(sessionStorage.getItem('mockdb')); return [D.lists.length, D.loadouts.length] });
   assert.deepEqual(n, [1, 1]); await v.close() });
+test('the admin page shows nothing to anyone else', async () => {
+  const v = await visit(); await v.go('games'); await join(v.p); await v.go('admin'); await v.p.waitForTimeout(500); const t = await v.p.locator('main').innerText(); assert.match(t, /only for the site’s admin/); assert.doesNotMatch(t, /Backups|Reports/); await v.close() });
 test('what people type is shown as text, never run', async () => { const v = await visit(); let ran = false; v.p.on('dialog', d => { ran = true; d.dismiss() }); await v.go('game?g=grand-theft-auto-vi'); await v.p.waitForTimeout(900); assert.equal(ran, false); assert.equal(await v.p.locator('main img[onerror]').count(), 0); await v.close() });
 test('no secret key is in the published files', () => {
   const dir = process.env.SITE || '_site'; for (const f of fs.readdirSync(dir).filter(f => /\.(js|html|css)$/.test(f))) assert.doesNotMatch(fs.readFileSync(`${dir}/${f}`, 'utf8'), /sb_secret_[A-Za-z0-9]{8}|GOCSPX-|PRIVATE KEY|\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{12}/, f) });

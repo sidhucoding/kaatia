@@ -1,4 +1,4 @@
--- KaaTia operations, part 2: job queue, circuit breakers, traces, speed, backups, admin page. NOT LIVE YET: waiting for the owner's approval.
+-- KaaTia operations, part 2: job queue, circuit breakers, traces, speed, backups, admin page. LIVE since December 28, 2026, approved by the owner.
 -- Needs part 1, and the "worker" function.
 -- 3. The job queue (pgmq). Heavy work is put here, and the "worker" function does it in the background.
 do $$ begin if not exists (select 1 from pgmq.list_queues() where queue_name = 'jobs') then perform pgmq.create('jobs'); end if; end $$;

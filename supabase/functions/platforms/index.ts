@@ -2,13 +2,13 @@
 // Supabase > Edge Functions > Secrets > OPENXBL_API_KEY and RETRO_API_KEY. A platform without a key shows as "coming soon" on the site.
 // Nobody signs in here: people put a short code on their own Xbox bio or RetroAchievements motto, which only the owner can do.
 // @ts-nocheck
-import {call, log, traced, Resting} from './ops.ts';
+import {call, log, once, rpc, traced, Resting} from './ops.ts';
 const SITES = ['https://kaatia.com/', 'https://sidhucoding.github.io/kaatia/'];
 const DB = Deno.env.get('SUPABASE_URL');
 const named = (list, old) => { try { const k = JSON.parse(Deno.env.get(list) || '{}'); if (k.default) return k.default } catch { /* older projects */ } return Deno.env.get(old) || '' };
 const PUBLIC = named('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), SECRET = named('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY');
 const KEY = {xbox: 'OPENXBL_API_KEY', retro: 'RETRO_API_KEY'}, NAME = {xbox: 'Xbox', retro: 'RetroAchievements'}, SPOT = {xbox: 'bio', retro: 'motto'};
-const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin'});
+const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, idempotency-key', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin'});
 class Say extends Error { constructor(text, status = 400) { super(text); this.status = status } }
 const db = async (path, init = {}) => {
   const r = await call('database', path.split('?')[0], `${DB}/rest/v1/${path}`, {...init, headers: {apikey: SECRET, ...(SECRET.startsWith('ey') ? {authorization: 'Bearer ' + SECRET} : {}), 'content-type': 'application/json', ...init.headers}}, 10000);
@@ -84,13 +84,21 @@ Deno.serve(req => traced('platforms', req, async () => {
   if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   try {
     if (req.method !== 'POST') throw new Say('Not found', 404);
-    const user = await caller(req), {action, platform, name = ''} = await req.json().catch(() => ({}));
+    const {action, platform, name = '', user: whose} = await req.json().catch(() => ({}));
+    if (action === 'refresh') { // only the background worker may ask this, with the token the database keeps
+      if (await rpc('worker_ok', {token: req.headers.get('x-worker-token') || ''}) !== true || !/^[0-9a-f-]{36}$/.test(whose) || !Object.hasOwn(P, platform)) throw new Say('Not found', 404);
+      if (!Deno.env.get(KEY[platform])) return answer({ok: true, off: true});
+      const [old] = await db(`links?user_id=eq.${whose}&platform=eq.${platform}&select=ext_id`); if (!old) return answer({ok: true, gone: true});
+      const p = await P[platform].who('', old.ext_id); if (!p) return answer({ok: true, gone: true});
+      await db(`links?user_id=eq.${whose}&platform=eq.${platform}`, {method: 'PATCH', headers: {prefer: 'return=minimal'}, body: JSON.stringify(row(p, await P[platform].games(p)))}); return answer({ok: true});
+    }
+    const user = await caller(req);
     if (action === 'open') return answer(Object.fromEntries(Object.entries(KEY).map(([p, k]) => [p, !!Deno.env.get(k)])));
     if (!Object.hasOwn(P, platform)) throw new Say('Not found', 404);
     if (!Deno.env.get(KEY[platform])) throw new Say(`Connecting ${NAME[platform]} isn’t switched on yet. Check back soon.`, 503);
     const my = await code(user, platform);
     if (action === 'code') return answer({code: my});
-    if (action === 'link') {
+    if (action === 'link') return await once(req, user, answer, async () => {
       const n = String(name).trim(); if (!/^[\p{L}\p{N} _#-]{2,40}$/u.test(n)) throw new Say(platform === 'xbox' ? 'Enter your gamertag.' : 'Enter your RetroAchievements username.');
       await share(user, 'link-' + platform, 8);
       const p = await P[platform].who(n); if (!p) throw new Say(`There’s no ${NAME[platform]} account called ${n}. Check the spelling.`);
@@ -99,8 +107,8 @@ Deno.serve(req => traced('platforms', req, async () => {
       await db(`links?platform=eq.${platform}&ext_id=eq.${encodeURIComponent(p.ext_id)}&user_id=neq.${user}`, {method: 'DELETE'}); // whoever proves the account is theirs gets the link
       await db('links?on_conflict=user_id,platform', {method: 'POST', headers: {prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({user_id: user, platform, ...r})});
       return answer({ok: true, hidden: r.hidden, total: r.total});
-    }
-    if (action === 'sync') {
+    });
+    if (action === 'sync') return await once(req, user, answer, async () => {
       const [old] = await db(`links?user_id=eq.${user}&platform=eq.${platform}&select=ext_id,synced`); if (!old) throw new Say(`Connect ${NAME[platform]} first.`);
       if (Date.now() - Date.parse(old.synced) < 60 * 6e4) throw new Say('Your games were refreshed less than an hour ago. Try again later.', 429);
       await share(user, 'sync-' + platform, 4);
@@ -108,7 +116,7 @@ Deno.serve(req => traced('platforms', req, async () => {
       const r = row(p, await P[platform].games(p));
       await db(`links?user_id=eq.${user}&platform=eq.${platform}`, {method: 'PATCH', headers: {prefer: 'return=minimal'}, body: JSON.stringify(r)});
       return answer({ok: true, hidden: r.hidden, total: r.total});
-    }
+    });
     throw new Say('Not found', 404);
   } catch (e) {
     if (e instanceof Say) return answer({error: e.message}, e.status);

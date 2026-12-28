@@ -1,7 +1,7 @@
 // Links a Steam account to a KaaTia account and reads its games. Runs on Supabase, because the Steam key must stay secret:
 // Supabase > Edge Functions > Secrets > STEAM_API_KEY. People sign in on Steam's own page, so their password never reaches us.
 // @ts-nocheck
-import {call, log, traced, Resting} from './ops.ts';
+import {call, log, once, rpc, traced, Resting} from './ops.ts';
 // the only addresses this answers: the site's own, and the GitHub one it started on
 const SITES = ['https://kaatia.com/', 'https://sidhucoding.github.io/kaatia/'];
 const OPENID = 'https://steamcommunity.com/openid/login', API = 'https://api.steampowered.com/';
@@ -11,7 +11,7 @@ if (!KEY) log('error', 'STEAM_API_KEY ' + (Deno.env.get('STEAM_API_KEY') ? 'is s
 const DB = Deno.env.get('SUPABASE_URL');
 const named = (list, old) => { try { const k = JSON.parse(Deno.env.get(list) || '{}'); if (k.default) return k.default } catch { /* older projects */ } return Deno.env.get(old) || '' };
 const PUBLIC = named('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_ANON_KEY'), SECRET = named('SUPABASE_SECRET_KEYS', 'SUPABASE_SERVICE_ROLE_KEY');
-const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin'});
+const cors = site => ({'access-control-allow-origin': new URL(site).origin, 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, idempotency-key', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin'});
 class Say extends Error { constructor(text, status = 400) { super(text); this.status = status } }
 
 const db = async (path, init = {}) => {
@@ -79,27 +79,34 @@ Deno.serve(req => traced('steam', req, async () => {
   if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers});
   try {
     if (req.method !== 'POST') throw new Say('Not found', 404);
-    const user = await caller(req), {action, state = '', params, apps} = await req.json().catch(() => ({}));
+    const {action, state = '', params, apps, user: whose} = await req.json().catch(() => ({}));
+    if (action === 'refresh') { // only the background worker may ask this, with the token the database keeps
+      if (await rpc('worker_ok', {token: req.headers.get('x-worker-token') || ''}) !== true || !/^[0-9a-f-]{36}$/.test(whose)) throw new Say('Not found', 404);
+      const [old] = await db(`steam?user_id=eq.${whose}&select=steam_id`); if (!old) return answer({ok: true, gone: true}); // disconnected in the meantime
+      const row = await read(old.steam_id);
+      await db(`steam?user_id=eq.${whose}`, {method: 'PATCH', headers: {prefer: 'return=minimal'}, body: JSON.stringify(row)}); return answer({ok: true});
+    }
+    const user = await caller(req);
     if (!KEY) throw new Say('KaaTia’s Steam key is missing or incomplete. The site’s owner needs to save it again.', 503);
     if (action === 'start') {
       if (!/^[\w-]{20,60}$/.test(state)) throw new Say('Try connecting again.');
       const NS = 'http://specs.openid.net/auth/2.0', pick = NS + '/identifier_select';
       return answer({url: OPENID + '?' + new URLSearchParams({'openid.ns': NS, 'openid.mode': 'checkid_setup', 'openid.return_to': `${site}profile.html?steam=1&state=${state}`, 'openid.realm': site, 'openid.identity': pick, 'openid.claimed_id': pick})});
     }
-    if (action === 'link') {
+    if (action === 'link') return await once(req, user, answer, async () => {
       const id = await proven(params, String(state)), row = await read(id);
       await db(`steam?steam_id=eq.${id}&user_id=neq.${user}`, {method: 'DELETE'}); // whoever proves the Steam account is theirs gets the link
       await db('steam?on_conflict=user_id', {method: 'POST', headers: {prefer: 'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify({user_id: user, ...row})});
       return answer({ok: true, hidden: row.hidden, total: row.total});
-    }
+    });
     if (action === 'game') return answer(await game(user, apps));
-    if (action === 'sync') {
+    if (action === 'sync') return await once(req, user, answer, async () => {
       const [old] = await db(`steam?user_id=eq.${user}&select=steam_id,synced`); if (!old) throw new Say('Connect Steam first.');
       if (Date.now() - Date.parse(old.synced) < 5 * 6e4) throw new Say('Your games were just refreshed. Try again in a few minutes.', 429);
       const row = await read(old.steam_id);
       await db(`steam?user_id=eq.${user}`, {method: 'PATCH', headers: {prefer: 'return=minimal'}, body: JSON.stringify(row)});
       return answer({ok: true, hidden: row.hidden, total: row.total});
-    }
+    });
     throw new Say('Not found', 404);
   } catch (e) {
     if (e instanceof Say) return answer({error: e.message}, e.status);
