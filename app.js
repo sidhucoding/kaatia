@@ -57,7 +57,17 @@ const mood = (a, b) => { document.body.style.setProperty('--a', a); document.bod
 const PAGE = document.body.dataset.page === 'arenas';
 if (!PAGE) {
 $('#o').insertAdjacentHTML('beforeend', CROWN);
-{ const g = byId.gta.by; $('#duel').innerHTML = '<h2>Which is the better GTA?</h2>' + card(g['grand-theft-auto-vi'], 'data-first="0"') + card(g['gta-san-andreas'], 'data-first="1"') + '<span class="vs" aria-hidden="true">VS</span>' }
+/* the match at the top: the nightly build names the two games (MATCH in covers.js). If an arena has both, a pick starts it; if not, it opens the game */
+{
+  const M = window.MATCH, g = byId.gta.by; let two = [g['grand-theft-auto-vi'], g['gta-san-andreas']], where = byId.gta;
+  if (M && M.a.s !== 'grand-theft-auto-vi') {
+    where = null; for (const a of arenas) { if (!/^(fr|ye)$/.test(a.group)) continue; const L = [M.a, M.b].map(x => a.items.find(i => i.open === x.s)); if (L.every(Boolean)) { where = a; two = L; break } }
+    if (!where) two = [M.a, M.b].map(x => { const p = 'match_' + x.s; window.COVERS[p] = 'c:' + x.c; return {k: x.s, p, n: x.n, d: String(x.y), open: x.s} });
+  }
+  $('#duel').innerHTML = `<h2>${esc(where === byId.gta || !M ? 'Which is the better GTA?' : M.q)}</h2>` + two.map((i, n) => card(i, `data-first="${n}"`)).join('') + '<span class="vs" aria-hidden="true">VS</span>';
+  $('#duel').start = n => where ? begin(where, where.items.length, {pair: two.map(i => i.k), pick: n}) : location.assign(gameUrl(two[n].open));
+}
+if (/[?&]hero=/.test(location.search)) addEventListener('load', () => { const s = document.createElement('script'); s.src = 'heroes.js?' + Date.now(); document.body.append(s) }); /* front page ideas to choose from; see heroes.js */
 library().then(L => {
   const now = Date.now() / 1000, put = (id, G) => { if (G.length > 4) { $(id + ' .strip').innerHTML = G.map(gameCard).join(''); $(id).hidden = false } };
   const out = m => L.games.filter(g => isNew(g, m) && g.v + g.h > 8), six = out(6), fresh = (six.length < 20 ? out(10) : six).sort((a, b) => (b.s === 'grand-theft-auto-vi') - (a.s === 'grand-theft-auto-vi') || b.v + b.h - a.v - a.h).slice(0, 20);
@@ -299,7 +309,7 @@ function view(v, at) {
   else { $('#fx')?.remove(); mood('#6b4763', '#2f5d63'); showYear(); showGrid(); showShelf(); if (at === 'top') { land(''); scrollTo({top: 0, behavior: 'instant'}) } else if (at) land(at) }
   const h = v === 'home' ? (PAGE ? sec : '') : v; if (location.hash.slice(1) !== h) history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-arena],[data-first]'); if (!b) return; if (b.dataset.arena) setup(b.dataset.arena); else { begin(byId.gta, byId.gta.items.length, {pair: ['grand-theft-auto-vi', 'gta-san-andreas'], pick: b.dataset.first}) } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-arena],[data-first]'); if (!b) return; if (b.dataset.arena) setup(b.dataset.arena); else b.closest('#duel').start(b.dataset.first) });
 function route() {
   const h = location.hash.slice(1), g = /^arenas-(\w\w)$/.exec(h), k = g ? g[1] : h === 'arenas' || h === 'every' ? 'all' : AT[h];
   /* old links to the front page still work */

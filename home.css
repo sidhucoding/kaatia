@@ -14,7 +14,7 @@
 .card{display:flex;flex-direction:column;width:100%;border-radius:24px;overflow:hidden;border:1px solid rgba(255,240,215,.34);box-shadow:0 24px 54px rgba(8,12,20,.42);background:#2b3444;transition:transform .25s,border-color .2s}
 .card .art{flex:1;min-height:0}.card:hover{border-color:var(--gold)}.card .fg{transition:transform .5s}.card:hover .fg{transform:scale(1.02)}
 .plate{display:block;padding:14px 18px 15px;background:linear-gradient(140deg,rgba(255,244,226,.15),rgba(255,244,226,.05))}.plate b{display:block;font:850 clamp(22px,2.2vw,34px)/1.04 var(--show);text-wrap:balance;overflow-wrap:break-word}.plate small{display:block;margin-top:4px;font-size:15px;color:#e4dccf}
-.duel .card .art{flex:none;aspect-ratio:3/3.8}
+.duel .card .art{flex:none;aspect-ratio:3/3.8}.duel .plate{flex:1}
 .duel .card:nth-of-type(1){animation:inl .8s .2s cubic-bezier(.2,1.3,.4,1) both}.duel .card:nth-of-type(2){animation:inr .8s .2s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes inl{from{opacity:0;transform:translateX(-90px) rotate(-9deg)}}@keyframes inr{from{opacity:0;transform:translateX(90px) rotate(9deg)}}
 .vs{position:absolute;left:50%;top:50%;z-index:3;width:62px;height:62px;margin:-31px;border-radius:50%;display:grid;place-items:center;font:900 26px/1 var(--show);background:var(--gold);color:#2a1f1c;box-shadow:0 0 0 6px rgba(26,30,42,.45),0 10px 26px rgba(8,12,20,.5);pointer-events:none;animation:slam .5s .7s cubic-bezier(.3,1.8,.5,1) both}@keyframes slam{from{opacity:0;transform:scale(2.6) rotate(-30deg)}}

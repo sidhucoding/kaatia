@@ -4,8 +4,8 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '23 10 * * 1'   # every Monday, so new games, scores and covers stay current
-    - cron: '47 * * * *'    # every hour, just the headlines, streams and schedules
+    - cron: '59 6 * * *'           # every night at 11:59 pm Pacific (6:59 UTC): all games, scores, covers, new releases and the front page match
+    - cron: '47 0-5,8-23 * * *'    # every hour, just the headlines, streams and schedules
 permissions:
   contents: read
   pages: write
@@ -38,7 +38,7 @@ jobs:
         id: reuse
         run: |
           if [ -f library/data/now.json ]; then mkdir -p _site/data; cp library/data/now.json _site/data/; cp library/data/now.json /tmp/now.json; fi
-          if [ "${{ github.event.schedule }}" = '47 * * * *' ] && [ -f library/data/library.json ]; then cp -r library/data library/covers.js _site/; echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ github.event.schedule }}" = '47 0-5,8-23 * * *' ] && [ -f library/data/library.json ]; then cp -r library/data library/covers.js _site/; echo "yes=1" >> "$GITHUB_OUTPUT"; fi
       - name: Build the game library
         if: steps.reuse.outputs.yes != '1'
         env: &keys
@@ -47,6 +47,7 @@ jobs:
           IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET || secrets.IDGB_CLIENT_SECRET }}
         run: |
           node tools/build.mjs _site
+          if [ -f _site/data/library.json ]; then node tools/check.mjs before _site/data/library.json library/data/library.json; fi
           if [ -f /tmp/now.json ] && [ -d _site/data ]; then cp /tmp/now.json _site/data/; fi
       - name: Collect news, streams and schedules
         continue-on-error: true
@@ -67,3 +68,6 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v5
+      - name: Open every page once, at night
+        if: github.event.schedule == '59 6 * * *' || github.event_name == 'workflow_dispatch'
+        run: node tools/check.mjs after "${{ steps.deploy.outputs.page_url }}"
