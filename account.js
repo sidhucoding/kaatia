@@ -41,7 +41,7 @@ const ready = (async () => {
   const {data} = await sb.auth.getSession(); await who(data.session).catch(() => {});
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s?.user && s.user.id !== me?.id) setTimeout(async () => { await who(s).catch(() => {}); if (me?.named) await moveIn(); tell() }, 0); if (ev === 'SIGNED_OUT' && me) { me = null; tell() } });
   /* new here through Google or Discord: a username comes first, whatever page they land on */
-  if (me && !me.named && !/^(welcome|login|signup|terms|privacy)$/.test(document.body.dataset.page)) { A.leaving = true; location.replace('welcome?next=' + encodeURIComponent(location.pathname.split('/').pop().replace(/\.html$/, '') + (/[?&](g|u|list|steam)=/.test(location.search) ? location.search : '') + location.hash)); return }
+  if (me && !me.named && !/^(welcome|confirm|login|signup|terms|privacy)$/.test(document.body.dataset.page)) { A.leaving = true; location.replace('welcome?next=' + encodeURIComponent(location.pathname.split('/').pop().replace(/\.html$/, '') + (/[?&](g|u|list|steam)=/.test(location.search) ? location.search : '') + location.hash)); return }
   if (me?.named) await moveIn(); /* nothing is saved to an account before it has a username */
   /* back from Google or Discord without finishing */
   { const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), no = q.get('error') || h.get('error'); if (no && !me) { ['error', 'error_code', 'error_description', 'sb'].forEach(k => q.delete(k)); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); later(no === 'access_denied' && !/expired/i.test(q + h) ? 'Login cancelled.' : 'That login didn’t work. Try again.') } }
@@ -125,13 +125,13 @@ const A = window.ACC = {
         await nameOk(n); const {data, error} = await sb.auth.signUp({email: v.email, password: v.password, options: {data: {username: n}, emailRedirectTo: page}});
         if (error) { if (/registered|email|password|weak|pwned/i.test(error.message + error.code) && !/rate limit|security purposes|not.authorized/i.test(error.message + error.code)) return again(plain(error)); throw new Error(plain(error)) }
         if (data.session) { b.textContent = 'Welcome!'; setTimeout(go, 5000) }
-        else { d.innerHTML = `<h1>Check your email</h1>` + `<p>We sent a link to <strong>${esc(v.email)}</strong>. Open it in this browser to finish creating your account. It can take a minute, and sometimes lands in spam.</p><button class="btn" data-again>Send it again</button>`; $('[data-again]', d).onclick = async e => { e.target.disabled = true; const {error} = await sb.auth.resend({type: 'signup', email: v.email, options: {emailRedirectTo: page}}); toast(error ? plain(error) : 'Sent. Check your inbox.') } }
+        else { d.innerHTML = `<h1>Check your email</h1>` + `<p>We sent a link to <strong>${esc(v.email)}</strong>. Open it to finish creating your account. It can take a minute, and sometimes lands in spam.</p><button class="btn" data-again>Send it again</button>`; $('[data-again]', d).onclick = async e => { e.target.disabled = true; const {error} = await sb.auth.resend({type: 'signup', email: v.email, options: {emailRedirectTo: page}}); toast(error ? plain(error) : 'Sent. Check your inbox.') } }
       } catch (x) { er.textContent = x.message; b.disabled = false }
     };
     f.username.focus();
   },
   forgot(email = '') {
-    const d = sheet('Reset your password', `<p class="soft">Enter your email and we’ll send you a link to choose a new one. Open it in this browser.</p><form style="display:grid;gap:14px" novalidate><label class="f">Email<input class="field" name="email" type="email" autocomplete="username" value="${esc(email)}"></label><p class="err" role="alert"></p><button class="btn main">Send the link</button></form>`, '460px'), f = $('form', d);
+    const d = sheet('Reset your password', `<p class="soft">Enter your email and we’ll send you a link to choose a new one.</p><form style="display:grid;gap:14px" novalidate><label class="f">Email<input class="field" name="email" type="email" autocomplete="username" value="${esc(email)}"></label><p class="err" role="alert"></p><button class="btn main">Send the link</button></form>`, '460px'), f = $('form', d);
     f.onsubmit = async e => { e.preventDefault(); const m = f.email.value.trim(), er = $('.err', f), b = $('.btn', f); if (!/^\S+@\S+\.\S+$/.test(m)) return void (er.textContent = 'Enter your email address.'); b.disabled = true; const {error} = await sb.auth.resetPasswordForEmail(m, {redirectTo: new URL('profile?reset=1', location.href).href}); if (error) { er.textContent = plain(error); b.disabled = false } else f.outerHTML = `<p>If <strong>${esc(m)}</strong> has an account, a link is on its way.</p>` };
     $('input', d).focus();
   },
@@ -157,6 +157,25 @@ const A = window.ACC = {
     if (error) { console.error(error.message); return fail('login') }
     for (let i = 0; i < 50 && me?.id !== data.user?.id; i++) await new Promise(r => setTimeout(r, 100));
     location.replace(to);
+  },
+  /* the links in our emails come here: confirm?t=<token>&type=<what for>&next=<where to>. They work in any browser, and show our own address */
+  async confirm(d) {
+    const m = /[?&]next=(.*)$/.exec(location.search), Q = new URLSearchParams(m ? location.search.slice(0, m.index) : location.search), t = Q.get('t') || '', type = Q.get('type') || ''; let next = m ? m[1] : ''; try { if (/^https?%3a/i.test(next)) next = decodeURIComponent(next) } catch {}
+    const home = new URL('./', location.href).href, rel = next.startsWith(home) ? next.slice(home.length) : '', to = /^([a-z]+)?([?#][^\\]*)?$/.test(rel) && !/^(login|signup|welcome|confirm)/.test(rel) && rel ? rel : 'profile';
+    const say = (h, p, b = '') => { d.innerHTML = `<h1>${h}</h1><p class="soft" role="status">${p}</p>${b}` }, bad = (p = 'Links work once and run out after a while. If you already used this one, just log in.') => say('This link has run out', p, '<div class="row"><a class="btn main" href="login">Log in</a><a class="btn" href="./">Front page</a></div>');
+    const check = () => sb.auth.verifyOtp({token_hash: t, type}), late = e => /expired|invalid|not found|otp/i.test(e.message + (e.code || ''));
+    await ready; if (!sb) return say('We can’t reach KaaTia right now', 'Check your connection, then open the link again.'); if (!/^[\w-]{16,200}$/.test(t) || !/^(email|signup|invite|magiclink|recovery|email_change)$/.test(type)) return bad('Part of the link is missing. Open it from the email again, or copy all of it.');
+    if (type === 'recovery') { /* the link is only used up once the new password is sent, so mail scanners that open links can't spoil it */
+      let open = false; d.innerHTML = `<h1>Choose a new password</h1><form style="display:grid;gap:14px" novalidate>${pass('New password', true)}<p class="err" role="alert"></p><button class="btn main">Save password</button></form>`; eye(d); const f = $('form', d), er = $('.err', f), b = $('.btn.main', f); f.password.focus();
+      f.onsubmit = async e => { e.preventDefault(); er.textContent = ''; if (f.password.value.length < 8) return void (er.textContent = 'Use at least 8 characters for your password.'); b.disabled = true;
+        if (!open) { const {error} = await check(); if (error) { if (late(error)) return bad('Links work once and run out after a while. Ask for a new one from the login page, under “Forgot your password?”.'); er.textContent = plain(error); b.disabled = false; return } open = true }
+        const {error} = await sb.auth.updateUser({password: f.password.value}); if (error) { er.textContent = plain(error); b.disabled = false } else { later('Password saved.'); location.replace('profile') } };
+      return;
+    }
+    const go = async () => { const {data, error} = await check(); if (error) return late(error) ? bad() : say('That didn’t work', esc(plain(error)), '<button class="btn main" onclick="location.reload()">Try again</button>'); if (!data?.session) return say('One more step', 'Now open the link we sent to your other email address too.'); later(type === 'email_change' ? 'Your new email is confirmed.' : type === 'magiclink' ? 'You’re logged in.' : 'Your email is confirmed. Welcome to KaaTia!'); location.replace(to) };
+    if (type === 'email' || type === 'signup') { say('Confirming your email', 'This takes a second.'); return go() }
+    const [h, p, c] = {invite: ['You’re invited', 'Join KaaTia to rate games and crown your favorites.', 'Join KaaTia'], magiclink: ['Ready to log in?', 'Press the button and you’re in.', 'Log in'], email_change: ['Confirm your new email', 'Press the button to finish the change.', 'Confirm the change']}[type];
+    say(h, p, `<button class="btn main">${c}</button>`); $('.btn', d).onclick = e => { e.target.disabled = true; go() };
   },
   /* Google and Discord don't give us a username, so the welcome page asks a new player for one (and a picture, if they like) */
   async welcome(d) {
