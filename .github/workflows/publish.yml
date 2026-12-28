@@ -1,0 +1,127 @@
+name: Publish KaaTia (React)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: 'Practice: pretend the new version is broken, and check that the last good one comes back'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '59 6 * * *'           # every night at 11:59 pm Pacific (6:59 UTC): all games, scores, covers, new releases and the front page match
+    - cron: '47 0-5,8-23 * * *'    # every hour, just the headlines, streams and schedules
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}   # an hourly refresh never interrupts a real publish
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the React site
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          mv dist _site
+          if [ -f CNAME ]; then cp CNAME _site/; fi
+      - name: Fetch the last game library
+        id: last
+        uses: actions/cache/restore@v5
+        with:
+          path: library
+          key: library-${{ github.run_id }}
+          restore-keys: library-
+      - name: Reuse the library for an hourly refresh
+        id: reuse
+        run: |
+          if [ -f library/data/now.json ]; then mkdir -p _site/data; cp library/data/now.json _site/data/; cp library/data/now.json /tmp/now.json; fi
+          if [ "${{ github.event.schedule }}" = '47 0-5,8-23 * * *' ] && [ -f library/data/library.json ]; then cp -r library/data library/covers.js _site/; echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Build the game library
+        if: steps.reuse.outputs.yes != '1'
+        env: &keys
+          # both spellings of the secret names work
+          IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID || secrets.IDGB_CLIENT_ID }}
+          IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET || secrets.IDGB_CLIENT_SECRET }}
+        run: |
+          node tools/build.mjs _site
+          if [ -f _site/data/library.json ]; then node tools/check.mjs before _site/data/library.json library/data/library.json; fi
+          if [ -f /tmp/now.json ] && [ -d _site/data ]; then cp /tmp/now.json _site/data/; fi
+      - name: Collect news, streams and schedules
+        continue-on-error: true
+        env: *keys
+        run: node tools/now.mjs _site
+      - name: Keep the library for next time
+        run: |
+          rm -rf library; mkdir library
+          if [ -f _site/data/library.json ]; then cp -r _site/data _site/covers.js library/; fi
+      - uses: actions/cache/save@v5
+        if: hashFiles('library/data/library.json') != ''
+        with:
+          path: library
+          key: library-${{ github.run_id }}
+      - name: Test the finished site in a real browser
+        if: steps.reuse.outputs.yes != '1'
+        run: |
+          CHROME="$(command -v google-chrome)" node --test tests/site.test.mjs
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      # GitHub sometimes doesn't see a file it was given a second ago, so: a short wait, and a second try
+      - run: sleep 8
+      - id: first
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 45
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+      - name: Open every page of the live site
+        id: live
+        run: |
+          node tools/check.mjs after "${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}"
+          if [ "${{ inputs.drill }}" = 'true' ]; then echo 'Practice run: treating this version as broken.'; exit 1; fi
+      # this version works, so it is the one to go back to
+      - uses: actions/cache/save@v5
+        if: success() && steps.reuse.outputs.yes != '1'
+        with:
+          path: _site
+          key: good-${{ github.run_id }}
+      # it doesn't work: put the last good version back. The run still ends as failed, so GitHub emails the owner
+      - name: Clear the broken version away
+        if: failure() && steps.live.outcome == 'failure'
+        run: rm -rf _site
+      - name: Fetch the last good version
+        id: good
+        if: failure() && steps.live.outcome == 'failure'
+        uses: actions/cache/restore@v5
+        with:
+          path: _site
+          key: good-none
+          restore-keys: good-
+      - uses: actions/upload-pages-artifact@v5
+        if: failure() && steps.good.outputs.cache-matched-key != ''
+        with:
+          name: last-good
+          path: _site
+      - if: failure() && steps.good.outputs.cache-matched-key != ''
+        run: sleep 15
+      - name: Roll back
+        id: back
+        if: failure() && steps.good.outputs.cache-matched-key != ''
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: last-good
+      - name: Open every page after going back
+        if: failure() && steps.back.outcome == 'success'
+        run: node tools/check.mjs after "${{ steps.back.outputs.page_url }}"

@@ -1,0 +1,4 @@
+/* The original style sheets, in their original order. Each page switches on only the ones it always had, because home.css and pages.css style some of the same names. */
+import site from './css/site.css?inline'; import pages from './css/pages.css?inline'; import info from './css/info.css?inline'; import home from './css/home.css?inline'; import quiz from './css/quiz.css?inline'; import news from './css/news.css?inline';
+const T = Object.fromEntries(Object.entries({site, pages, info, home, quiz, news}).map(([k, css]) => { const e = document.createElement('style'); e.dataset.sheet = k; e.textContent = css; document.head.append(e); return [k, e] }));
+export const showSheets = L => { for (const [k, e] of Object.entries(T)) { const m = L.includes(k) ? 'all' : 'not all'; if (e.media !== m) e.media = m } };

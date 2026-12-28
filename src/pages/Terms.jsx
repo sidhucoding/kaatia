@@ -1,0 +1,56 @@
+import {Contact, ContactPlain} from '../components/Legal.jsx';
+export default function Terms() { return (
+<main className="wrap page legal full"><article>
+<header><h1>Terms and conditions</h1>
+<p className="soft">Last updated December 24, 2026</p>
+<p className="big">KaaTia is a free fan project for people who love video games. By using it you agree to these terms. If you don’t agree with them, please don’t use the site.</p></header>
+<div className="lg">
+<section className="glass s3">
+<h2>Who can use KaaTia</h2>
+<p>You can browse at any age. To make an account you need to be at least 13, or older if your country sets a higher age for agreeing to online services yourself.</p>
+</section>
+<section className="glass s3">
+<h2>Your account</h2>
+<p>Keep your login to yourself, and use an email address that is yours. You’re responsible for what is posted from your account. You can delete it at any time from your profile, and what you posted goes with it.</p>
+</section>
+<section className="glass s6">
+<h2>What you post</h2>
+<p>Your profile picture, reviews, lists, loadouts and feedback stay yours. By posting them you let KaaTia store them and show them on the site, for free, for as long as they are posted. Only post what you wrote yourself or are allowed to share.</p>
+<p>Please don’t post anything that:</p>
+<ul><li>harasses, threatens or insults people, or attacks them for who they are</li><li>uses swear words or slurs. Usernames, reviews, lists, loadouts and feedback with those words can’t be saved</li><li>is sexual, or harms or exploits children in any way</li><li>gives away someone’s private details</li><li>is illegal, a scam, spam or advertising</li><li>copies someone else’s work without permission</li><li>pretends to be someone else</li></ul>
+<p>Also, don’t try to break the site, get around its limits, copy it in bulk with bots, or use several accounts to push votes.</p>
+</section>
+<section className="glass s2">
+<h2>What we can remove</h2>
+<p>We may take down posts or close accounts that break these terms or the law. If you think we got it wrong, <span data-contact-plain=""><ContactPlain>contact us</ContactPlain></span> and we’ll look again.</p>
+</section>
+<section className="glass s2">
+<h2>Feedback and ideas</h2>
+<p>If you suggest something, we’re free to build it without owing you anything. We don’t promise to build it.</p>
+</section>
+<section className="glass s2">
+<h2>Games, art and names</h2>
+<p>Game names, covers, characters and pictures belong to their owners. KaaTia isn’t made, endorsed or sponsored by any of them. <a href="credits">Copyright and credits</a> says where everything comes from and how to ask for something to be removed.</p>
+</section>
+<section className="glass s2">
+<h2>Links to other places</h2>
+<p>News stories, stores, streams and videos belong to other companies and follow their own rules. We don’t control them, and we don’t earn money from the store links.</p>
+</section>
+<section className="glass s2">
+<h2>Accuracy</h2>
+<p>Release dates, age ratings, languages, scores and event dates come from other sources and can be wrong or out of date. Check with the publisher, store or organiser before you buy, book or let a child play.</p>
+</section>
+<section className="glass s2">
+<h2>No guarantees</h2>
+<p>KaaTia is offered as it is. It may change, go offline or lose saved data. As far as the law allows, we aren’t responsible for losses that come from using it. Nothing here takes away rights that the law gives you, including your rights as a consumer.</p>
+</section>
+<section className="glass s3">
+<h2>Changes and the law that applies</h2>
+<p>If these terms change, the date at the top changes too, and bigger changes are listed in the <a href="changelog">changelog</a>. The law of the place where KaaTia’s owner lives applies, together with any protections your own country gives you.</p>
+</section>
+<section className="glass s3">
+<h2>Contact</h2><p data-contact=""><Contact/></p>
+</section>
+</div>
+</article></main>
+) }
