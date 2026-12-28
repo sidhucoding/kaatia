@@ -63,7 +63,7 @@ library().then(L => {
   const out = m => L.games.filter(g => isNew(g, m) && g.v + g.h > 8), six = out(6), fresh = (six.length < 20 ? out(10) : six).sort((a, b) => (b.s === 'grand-theft-auto-vi') - (a.s === 'grand-theft-auto-vi') || b.v + b.h - a.v - a.h).slice(0, 20);
   if (fresh.length > 4) { $('#fresh').hidden = false; reel(fresh) }
   put('#soon', L.games.filter(g => g.t > now).sort((a, b) => b.h - a.h).slice(0, 20));
-  $('#libn').textContent = `Browse all ${L.games.length.toLocaleString()} games`;
+  $('#libn').innerHTML = `<span>Browse <span class="wide">all ${L.games.length.toLocaleString()} </span>games</span>`;
 }).catch(() => {});
 $('#fan').innerHTML = ['elden-ring', 'grand-theft-auto-vi', 'minecraft--1'].map(s => `<img data-cov="${s}" alt="">`).join(''); library().then(L => $$('#fan img').forEach(e => { const g = L.by.get(e.dataset.cov); g ? e.src = igdb(g.c) : e.remove() })).catch(() => {});
 } else {
