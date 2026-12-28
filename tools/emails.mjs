@@ -29,7 +29,7 @@ export const EMAILS = [
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${peek}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#1a2530" style="background-color:#1a2530"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#2c3545" style="max-width:560px;background-color:#2c3545;border-radius:24px;overflow:hidden">
-<tr><td bgcolor="#262a45" align="center" style="${F};font-size:34px;font-weight:bold;color:#ecca8a"><a href="{{ .SiteURL }}" style="color:#ecca8a;text-decoration:none"><img src="https://kaatia.com/icons/email-top.jpg" width="560" alt="KaaTia" style="display:block;width:100%;max-width:560px;height:auto;border:0"></a></td></tr>
+<tr><td bgcolor="#262a45" align="center" style="${F};font-size:34px;font-weight:bold;color:#ecca8a"><a href="{{ .SiteURL }}" style="color:#ecca8a;text-decoration:none"><img src="https://kaatia.com/651dc6b515e1f33390a1b9e1.jpg" width="560" alt="KaaTia" style="display:block;width:100%;max-width:560px;height:auto;border:0"></a></td></tr>
 <tr><td align="left" style="padding:32px 32px 16px">
 <h1 style="margin:0 0 16px;${F};font-size:30px;line-height:1.15;font-weight:bold;color:#f7eddd">${title}</h1>
 ${body}
