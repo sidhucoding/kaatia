@@ -1,6 +1,6 @@
 # KaaTia
 
-Pick the greatest game of all time, two at a time, then browse a library of about 10,000 games with a page for each one, reviews, loadouts and personal game lists.
+Pick the greatest game of all time, two at a time, then browse a library of about 10,000 games with a page for each one, reviews and personal game lists.
 
 Address: https://kaatia.com (first published at https://sidhucoding.github.io/kaatia/, which forwards there once the domain is connected)
 
@@ -65,7 +65,7 @@ The front page opens with one game, chosen every night by `tools/hero.mjs`: new 
 ## 4. Looking after it
 
 - **Feedback:** posts are in **Table Editor > feedback**. Change `status` to `planned`, `doing`, `done` or `closed` and it shows on the board.
-- **Reports:** people can report a review, loadout, list or feedback post. Read them in Supabase under **Table Editor > reports**, and delete the row they point to if it breaks your rules.
+- **Reports:** people can report a review, list or feedback post. Read them in Supabase under **Table Editor > reports**, and delete the row they point to if it breaks your rules.
 - **Removing someone:** delete them under **Authentication > Users**. Everything they wrote goes with them.
 - **Free plan:** Supabase can pause a free project that nobody uses for a while. Open the dashboard and press **Restore** to bring it back.
 - **Scheduled publishing:** GitHub pauses it after 60 days without activity. Press **Enable workflow** in the Actions tab.

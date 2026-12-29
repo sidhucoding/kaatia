@@ -19,14 +19,15 @@ const join = p => p.evaluate(async () => { const s = supabase.createClient(); aw
 for (const [name, width] of [['computer', 1280], ['phone', 390]]) test(`every page opens on a ${name}, without errors or sideways scrolling`, async () => {
   const v = await visit({width}); for (const u of PAGES) { await v.go(u); await v.p.waitForTimeout(350); assert.deepEqual(v.wrong, [], u); assert.ok(await v.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), u + ' scrolls sideways'); assert.ok((await v.p.locator('main:visible').first().innerText()).length > 20, u + ' is empty') } await v.close() });
 test('a page that doesn’t exist says so', async () => { const v = await visit(); const r = await v.p.goto(site.url + 'nothing-here'); assert.equal(r.status(), 404); await v.close() });
+test('the news card on the front page fills itself in', async () => { const v = await visit(); await v.go(''); await v.p.waitForSelector('#today .kt button'); for (const b of await v.p.locator('#today .kt button').all()) { await b.click(); assert.ok(await v.p.locator('#kv a').count() > 0) } assert.equal(await v.p.locator('text=/loadout/i').count(), 0); await v.close() });
 test('a short name finds the game', async () => { const v = await visit(); await v.go('games?q=gta'); await v.p.waitForTimeout(900); assert.match(await v.p.locator('main').innerText(), /Grand Theft Auto/); await v.close() });
 test('the cookie box: shown once, remembered, and back from the footer', async () => {
   const v = await visit({cookies: ''}); await v.go('games'); assert.ok(await v.p.locator('.ckbar').isVisible()); await v.p.click('[data-ck=no]'); await v.go('news'); assert.equal(await v.p.locator('.ckbar').count(), 0);
   await v.p.locator('footer [data-cookies]').click(); assert.ok(await v.p.locator('.ckbar').isVisible()); assert.match(await v.p.evaluate(() => COOKIES.player('https://player.twitch.tv/', 'x')), /ckask/); await v.p.click('[data-ck=yes]'); assert.match(await v.p.evaluate(() => COOKIES.player('https://player.twitch.tv/', 'x')), /<iframe/); await v.close() });
-test('the same list or loadout sent twice is saved once', async () => {
+test('the same list sent twice is saved once', async () => {
   const v = await visit(); await v.go('games'); await join(v.p); await v.go('games');
-  const n = await v.p.evaluate(async () => { const l = {title: 'Twice', note: ''}, g = {game: 'elden-ring', name: 'Elden Ring', cover: ''}, o = {title: 'Both', slots: [['Weapon', 'Sword']], note: ''}; await Promise.all([ACC.saveList(l), ACC.saveList(l), ACC.saveLoadout(g, o), ACC.saveLoadout(g, o)]); const D = JSON.parse(sessionStorage.getItem('mockdb')); return [D.lists.length, D.loadouts.length] });
-  assert.deepEqual(n, [1, 1]); await v.close() });
+  const n = await v.p.evaluate(async () => { const l = {title: 'Twice', note: ''}; await Promise.all([ACC.saveList(l), ACC.saveList(l)]); const D = JSON.parse(sessionStorage.getItem('mockdb')); return D.lists.length });
+  assert.equal(n, 1); await v.close() });
 test('the admin page shows nothing to anyone else', async () => {
   const v = await visit(); await v.go('games'); await join(v.p); await v.go('admin'); await v.p.waitForTimeout(500); const t = await v.p.locator('main').innerText(); assert.match(t, /only for the site’s admin/); assert.doesNotMatch(t, /Backups|Reports/); await v.close() });
 test('what people type is shown as text, never run', async () => { const v = await visit(); let ran = false; v.p.on('dialog', d => { ran = true; d.dismiss() }); await v.go('game?g=grand-theft-auto-vi'); await v.p.waitForTimeout(900); assert.equal(ran, false); assert.equal(await v.p.locator('main img[onerror]').count(), 0); await v.close() });

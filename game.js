@@ -6,7 +6,7 @@ const date = t => t ? new Date(t * 1000).toLocaleDateString(undefined, {year: 'n
 const ring = (v, max, name, sub, c) => `<div><span class="ring" style="--v:${v ? v / max * 100 : 0};--c:${c}">${v || '–'}</span><span><b>${name}</b><small>${sub}</small></span></div>`;
 const many = (n, a, b) => n.toLocaleString() + ' ' + (n === 1 ? a : b);
 const SITE = u => { const h = new URL(u).hostname.replace(/^www\./, ''); return ({'store.steampowered.com': 'Steam', 'epicgames.com': 'Epic Games', 'store.epicgames.com': 'Epic Games', 'gog.com': 'GOG', 'youtube.com': 'YouTube', 'twitch.tv': 'Twitch', 'x.com': 'X', 'twitter.com': 'X', 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'reddit.com': 'Reddit', 'discord.gg': 'Discord', 'discord.com': 'Discord', 'en.wikipedia.org': 'Wikipedia', 'playstation.com': 'PlayStation', 'store.playstation.com': 'PlayStation', 'xbox.com': 'Xbox', 'nintendo.com': 'Nintendo', 'itch.io': 'itch.io', 'play.google.com': 'Google Play', 'apps.apple.com': 'App Store'}[h] || (/fandom|wiki/.test(h) ? 'Wiki' : 'Official site')) };
-let G, me, RV = [], LO = [];
+let G, me, RV = [];
 /* the day counts from midnight where the visitor is */
 const local = t => { const d = new Date(t * 1000); return +new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) };
 const isSoon = () => G.d && local(G.d) > Date.now(), when = () => G.dh || date(G.d);
@@ -65,24 +65,23 @@ async function start() {
   if (!/^[a-z0-9-]{1,200}$/.test(s)) throw new Error('missing');
   const r = await fetch(`data/g/${shard(s)}.json`); if (!r.ok) throw new Error('load'); G = (await r.json())[s]; if (!G) throw new Error('missing');
   me = {game: s, name: G.n, cover: G.c, genres: G.g}; document.title = `${G.n} | KaaTia`;
-  const KW = kitsFor({...me, themes: G.t || []}).word, build = KW === 'setup' ? 'Share your setup' : 'Build a loadout', wide = G.art[0] || G.sh[0], soon = isSoon(), in_ = ARENA.list.filter(a => a.items.some(i => i.open === s)).slice(0, 14), ty = G.ty && !/main game/i.test(G.ty) ? G.ty : '';
+  const wide = G.art[0] || G.sh[0], soon = isSoon(), in_ = ARENA.list.filter(a => a.items.some(i => i.open === s)).slice(0, 14), ty = G.ty && !/main game/i.test(G.ty) ? G.ty : '';
   M.innerHTML = `<div class="ban ${wide ? '' : 'soft'}"><img src="${igdb(wide || G.c, wide ? '1080p' : 'cover_big')}" alt=""></div>
   <div class="wrap">${clock()}<div class="top2">
     <div class="cov"><img src="${igdb(G.c, 'cover_big_2x')}" alt="${esc(G.n)} cover"></div>
     <div class="ttl"><h1>${esc(G.n)}</h1><p>${[G.d ? (soon ? 'Coming ' : 'Released ') + esc(when()) : 'No release date yet', G.dev.length ? 'by ' + text(G.dev) : ''].filter(Boolean).join(', ')}${ty ? `. ${esc(ty)}${G.par ? ` of <a href="${gameUrl(G.par[0])}">${esc(G.par[1])}</a>` : ''}` : ''}</p>
       ${stars()}
-      <div class="row"><span id="mine" style="display:contents">${adder()}</span><button class="btn" id="addlist">Add to a list</button><button class="btn" data-do="loadout">${build}</button>${soon ? '' : `<a class="btn" href="quiz?g=${encodeURIComponent(s)}">Take the quiz</a>`}</div></div>
+      <div class="row"><span id="mine" style="display:contents">${adder()}</span><button class="btn" id="addlist">Add to a list</button>${soon ? '' : `<a class="btn" href="quiz?g=${encodeURIComponent(s)}">Take the quiz</a>`}</div></div>
     <div class="rate"><div id="ours" hidden></div>${ring(G.pl[0], 100, 'Players', G.pl[1] ? many(G.pl[1], 'rating on IGDB', 'ratings on IGDB') : 'Not rated yet', 'var(--gold)')}${ring(G.cr[0], 100, 'Critics', G.cr[1] ? many(G.cr[1], 'critic review', 'critic reviews') : 'No reviews yet', 'var(--sea)')}</div>
   </div>
   <section id="yours" class="glass" hidden></section>
-  <nav class="jump" aria-label="On this page"><a href="#about">About</a><a href="#buy">Where to buy</a>${G.sh.length || G.vid.length ? '<a href="#media">Pictures and trailers</a>' : ''}${G.age ? '<a href="#ages">Age ratings</a>' : ''}${G.lang ? '<a href="#langs">Languages</a>' : ''}<a href="#reviews">Reviews</a><a href="#loadouts">${KW === 'setup' ? 'Setups' : 'Loadouts'}</a>${in_.length ? '<a href="#arenas">Arenas</a>' : ''}${G.sim.length ? '<a href="#similar">Similar games</a>' : ''}</nav>
+  <nav class="jump" aria-label="On this page"><a href="#about">About</a><a href="#buy">Where to buy</a>${G.sh.length || G.vid.length ? '<a href="#media">Pictures and trailers</a>' : ''}${G.age ? '<a href="#ages">Age ratings</a>' : ''}${G.lang ? '<a href="#langs">Languages</a>' : ''}<a href="#reviews">Reviews</a>${in_.length ? '<a href="#arenas">Arenas</a>' : ''}${G.sim.length ? '<a href="#similar">Similar games</a>' : ''}</nav>
   <div class="cols"><div>
     <section id="about"><h2>About</h2><p class="big">${esc(G.a) || 'There is no description yet.'}</p>${G.st && G.st !== G.a ? `<p class="big" id="story" style="margin-top:14px" tabindex="-1" hidden>${esc(G.st)}</p><button class="link" id="tell" aria-expanded="false" aria-controls="story" style="margin-top:14px">Read the story</button>` : ''}</section>
     ${shops()}
     ${G.sh.length || G.vid.length ? `<section id="media"><h2>Pictures and trailers</h2><div class="shots" tabindex="0" aria-label="Pictures and trailers">${G.vid.map(([v, n]) => `<button data-video="${esc(v)}" aria-label="Play ${esc(n)}"><img src="https://i.ytimg.com/vi/${esc(v)}/hqdefault.jpg" alt="" loading="lazy"><span class="play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8Z"/></svg></span><small>${esc(n)}</small></button>`).join('')}${G.sh.map((x, i) => `<button data-shot="${i}" aria-label="Open picture ${i + 1}"><img src="${igdb(x, 'screenshot_big')}" alt="${esc(G.n)} screenshot ${i + 1}" loading="lazy"></button>`).join('')}</div></section>` : ''}
     ${ages()}${langs()}
     <section id="reviews"><div class="sech"><h2>Reviews</h2><button class="btn small" data-do="review">Write a review</button></div>${SOCIAL.note()}<div class="cards" id="rv" style="margin-top:14px"></div></section>
-    <section id="loadouts"><div class="sech"><h2>${KW === 'setup' ? 'Setups' : 'Loadouts'}</h2><button class="btn small" data-do="loadout">${build}</button></div><div class="cards" id="lo"></div></section>
     ${in_.length ? `<section id="arenas"><h2>Put it to the test</h2><p class="soft" style="margin-bottom:12px">${esc(G.n)} is a contender in these arenas.</p><ul class="tags">${in_.map(a => `<li style="padding:0;background:none"><a href="arenas#${a.id}">${esc(a.q)}</a></li>`).join('')}</ul></section>` : ''}
   </div>
   <dl class="facts glass">${fact('Genres', TAG(G.g, 'genre'))}${fact('Platforms', TAG(G.p, 'platform'))}${fact('Themes', TAG(G.t, 'theme'))}${fact('Developer', text(G.dev))}${fact('Publisher', text(G.pub))}${fact(soon ? 'Coming' : 'Release date', esc(when()))}${fact('Ways to play', text(G.m))}${fact('Point of view', text(G.v))}${G.h?.some(Boolean) ? fact('Time to finish', [['Main story', G.h[0]], ['Story and extras', G.h[1]], ['Everything', G.h[2]]].filter(x => x[1]).map(([n, h]) => `<div style="display:flex;justify-content:space-between;gap:12px"><span style="font-weight:400">${n}</span><span>${many(h, 'hour', 'hours')}</span></div>`).join('')) : ''}${fact('Series', text(G.se))}${fact('Engine', text(G.e))}${G.w.some(u => !SHOP.test(u)) ? fact('Links', `<ul class="tags">${[...new Map(G.w.filter(u => !SHOP.test(u)).map(u => [SITE(u), u])).entries()].map(([n, u]) => `<li style="padding:0;background:none"><a href="${esc(u)}" target="_blank" rel="noopener">${n}</a></li>`).join('')}</ul>`) : ''}${fact('Source', `<a href="https://www.igdb.com/games/${s}" target="_blank" rel="noopener">See it on IGDB</a>`)}</dl></div>
@@ -91,8 +90,8 @@ async function start() {
   tick(); wireStars();
   const T = $('#tell'); if (T) T.onclick = () => { const p = $('#story'), open = p.hidden; p.hidden = !open; T.textContent = open ? 'Show less' : 'Read the story'; T.setAttribute('aria-expanded', open); if (!open && $('#about').getBoundingClientRect().top < 0) $('#about').scrollIntoView({block: 'start'}) };
   $('#addlist').onclick = () => SOCIAL.pickList(me);
-  M.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-shot],[data-video]'); if (!b) return; if (b.dataset.do === 'review') SOCIAL.writeReview(me); else if (b.dataset.do === 'loadout') SOCIAL.writeLoadout(me); else if (b.dataset.video) sheet(b.querySelector('small').textContent, `<div class="view">${COOKIES.player(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.video)}?autoplay=1`, 'Trailer', 'referrerpolicy="strict-origin-when-cross-origin"')}</div>`, '1100px').addEventListener('close', e => e.target.replaceChildren(), {once: true}); else shot(+b.dataset.shot) });
-  SOCIAL.wire(M, (k, id) => (k === 'review' ? RV : LO).find(r => r.id === id)); ACC.on(refresh); refresh();
+  M.addEventListener('click', e => { const b = e.target.closest('[data-do],[data-shot],[data-video]'); if (!b) return; if (b.dataset.do === 'review') SOCIAL.writeReview(me); else if (b.dataset.video) sheet(b.querySelector('small').textContent, `<div class="view">${COOKIES.player(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.video)}?autoplay=1`, 'Trailer', 'referrerpolicy="strict-origin-when-cross-origin"')}</div>`, '1100px').addEventListener('close', e => e.target.replaceChildren(), {once: true}); else shot(+b.dataset.shot) });
+  SOCIAL.wire(M, (k, id) => RV.find(r => r.id === id)); ACC.on(refresh); refresh();
 }
 /* Your rating: five stars in half steps, saved as the score out of 10 of your review, so its words are never touched */
 let MINE = null, want = 0, busy = false;
@@ -122,12 +121,11 @@ const mineNow = async () => { await ACC.ready; /* so we know who is logged in */
 async function refresh() {
   ACC.ready.then(() => PLAT.onGame($('#yours'), s, G)).catch(e => console.error(e));
   const fail = id => e => { $(id).innerHTML = `<p class="soft">${esc(e.message)}</p>`; return null };
-  const [st, sc, a, b, my] = await Promise.all([ACC.status(s).catch(() => ''), ACC.score(s).catch(() => null), ACC.reviews({game: s}).catch(fail('#rv')), ACC.loadouts({game: s}).catch(fail('#lo')), mineNow()]);
+  const [st, sc, a, my] = await Promise.all([ACC.status(s).catch(() => ''), ACC.score(s).catch(() => null), ACC.reviews({game: s}).catch(fail('#rv')), mineNow()]);
   ST = st || ''; showAdd();
   if (!busy) { MINE = my || null; showMine() }
   const o = $('#ours'); o.hidden = !sc; if (sc) o.outerHTML = ring(sc.score, 10, 'KaaTia players', many(sc.reviews, 'rating here', 'ratings here'), 'var(--coral)').replace('<div>', '<div id="ours">');
   if (a) { RV = a; $('#rv').innerHTML = a.map(r => SOCIAL.review(r)).join('') || '<p class="soft">Nobody has reviewed this yet. Yours could be the first.</p>'; $$('[data-do=review]').forEach(x => x.textContent = my?.body ? 'Edit my review' : 'Write a review') }
-  if (b) { LO = b; $('#lo').innerHTML = b.map(r => SOCIAL.loadout(r)).join('') || '<p class="soft">Nobody has shared how they play this yet. Yours could be the first.</p>' }
 }
 start().catch(e => { console.error(e); if (e.message === 'missing') return lost(M, {title: 'This game isn’t in the library', text: 'It may be spelled differently. Try the search at the top, or tap the controller to fix it.', links: [['Browse all games', 'games'], ['New releases', 'games?sort=new&show=new'], ['Front page', './']]}); M.innerHTML = `<div class="wrap page"><div class="none glass"><p>The game didn’t load. Check your connection and try again.</p><a class="btn main" href="games">Browse all games</a></div></div>` });
 }
