@@ -1,8 +1,8 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import '../engine/data.js'; import '../engine/kitdata.js'; import '../engine/kits.js'; import '../engine/social.js';
+import '../engine/data.js'; import '../engine/social.js';
 import {createScope} from '../scope.js';
 /* the cards themselves are SOCIAL's, the same ones game pages and profiles show */
-const T = {reviews: ['Reviews', () => ACC.reviews(), r => SOCIAL.review(r, 1), 'No reviews yet. Open any game and write the first one.'], loadouts: ['Loadouts', () => ACC.loadouts(), r => SOCIAL.loadout(r, 1), 'No loadouts yet. Open any game and share how you play.'], lists: ['Lists', async () => (await ACC.lists({limit: 60})).filter(l => l.items.length), r => SOCIAL.list(r), 'No lists yet. Start one from your profile.']};
+const T = {reviews: ['Reviews', () => ACC.reviews(), r => SOCIAL.review(r, 1), 'No reviews yet. Open any game and write the first one.'], lists: ['Lists', async () => (await ACC.lists({limit: 60})).filter(l => l.items.length), r => SOCIAL.list(r), 'No lists yet. Start one from your profile.']};
 export default function Community() {
   const [tab, setTab] = useState(() => T[location.hash.slice(1)] ? location.hash.slice(1) : 'reviews'), [got, setGot] = useState({}), [note, setNote] = useState(() => SOCIAL.note()), run = useRef(0), now = useRef([]), at = useRef(tab);
   const load = async () => { const k = at.current, me = ++run.current; setNote(SOCIAL.note()); try { const L = await T[k][1](); if (me !== run.current) return; now.current = L; setGot({k, L}) } catch (e) { if (me === run.current) setGot({k, fail: e.message}) } };

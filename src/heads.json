@@ -1,7 +1,7 @@
 {
  "index": {
   "title": "KaaTia | Crown the greatest games",
-  "head": "<title>KaaTia | Crown the greatest games</title>\n<meta name=\"description\" content=\"Pick the greatest game of all time, two at a time, then browse thousands of games, write reviews and share your loadouts.\">\n<meta property=\"og:title\" content=\"KaaTia | Crown the greatest games\">\n<meta property=\"og:description\" content=\"Pick the greatest game of all time, two at a time, then browse thousands of games, write reviews and share your loadouts.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
+  "head": "<title>KaaTia | Crown the greatest games</title>\n<meta name=\"description\" content=\"Pick the greatest game of all time, two at a time, then browse thousands of games, write reviews and keep track of what you play.\">\n<meta property=\"og:title\" content=\"KaaTia | Crown the greatest games\">\n<meta property=\"og:description\" content=\"Pick the greatest game of all time, two at a time, then browse thousands of games, write reviews and keep track of what you play.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
   "page": "home",
   "css": [
    "site",
@@ -34,7 +34,7 @@
  },
  "community": {
   "title": "Community | KaaTia",
-  "head": "<title>Community | KaaTia</title>\n<meta name=\"description\" content=\"The latest reviews, loadouts and lists from players.\">\n<meta property=\"og:title\" content=\"Community | KaaTia\">\n<meta property=\"og:description\" content=\"The latest reviews, loadouts and lists from players.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
+  "head": "<title>Community | KaaTia</title>\n<meta name=\"description\" content=\"The latest reviews and lists from players.\">\n<meta property=\"og:title\" content=\"Community | KaaTia\">\n<meta property=\"og:description\" content=\"The latest reviews and lists from players.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
   "page": "community",
   "css": [
    "site",
@@ -66,7 +66,7 @@
  },
  "game": {
   "title": "Game | KaaTia",
-  "head": "<title>Game | KaaTia</title>\n<meta name=\"description\" content=\"Scores, screenshots, reviews and loadouts.\">\n<meta property=\"og:title\" content=\"Game | KaaTia\">\n<meta property=\"og:description\" content=\"Scores, screenshots, reviews and loadouts.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
+  "head": "<title>Game | KaaTia</title>\n<meta name=\"description\" content=\"Scores, screenshots, trailers and reviews.\">\n<meta property=\"og:title\" content=\"Game | KaaTia\">\n<meta property=\"og:description\" content=\"Scores, screenshots, trailers and reviews.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
   "page": "game",
   "css": [
    "site",
@@ -86,7 +86,7 @@
  },
  "login": {
   "title": "Log in | KaaTia",
-  "head": "<title>Log in | KaaTia</title>\n<meta name=\"description\" content=\"Log in to KaaTia to see your games, lists, loadouts and reviews.\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<script>/* back from Google: read what it sent, and take it out of the address */\n{ const x = location.hash.slice(1) || location.search.slice(1); if (/(^|&)(id_token|state)=/.test(x)) { window.BACK = x; history.replaceState(null, '', location.pathname) } }</script>",
+  "head": "<title>Log in | KaaTia</title>\n<meta name=\"description\" content=\"Log in to KaaTia to see your games, lists and reviews.\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<script>/* back from Google: read what it sent, and take it out of the address */\n{ const x = location.hash.slice(1) || location.search.slice(1); if (/(^|&)(id_token|state)=/.test(x)) { window.BACK = x; history.replaceState(null, '', location.pathname) } }</script>",
   "page": "login",
   "css": [
    "site",
@@ -118,7 +118,7 @@
  },
  "profile": {
   "title": "My games | KaaTia",
-  "head": "<title>My games | KaaTia</title>\n<meta name=\"description\" content=\"Your games, lists, loadouts, reviews and champions.\">\n<meta property=\"og:title\" content=\"My games | KaaTia\">\n<meta property=\"og:description\" content=\"Your games, lists, loadouts, reviews and champions.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
+  "head": "<title>My games | KaaTia</title>\n<meta name=\"description\" content=\"Your games, lists, reviews and champions.\">\n<meta property=\"og:title\" content=\"My games | KaaTia\">\n<meta property=\"og:description\" content=\"Your games, lists, reviews and champions.\">\n<meta property=\"og:type\" content=\"website\">\n<link rel=\"preconnect\" href=\"https://images.igdb.com\">",
   "page": "profile",
   "css": [
    "site",
@@ -140,7 +140,7 @@
  },
  "signup": {
   "title": "Sign up | KaaTia",
-  "head": "<title>Sign up | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, build loadouts and write reviews.\">\n<meta name=\"referrer\" content=\"no-referrer\">",
+  "head": "<title>Sign up | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, make lists and write reviews.\">\n<meta name=\"referrer\" content=\"no-referrer\">",
   "page": "signup",
   "css": [
    "site",
@@ -161,7 +161,7 @@
  },
  "welcome": {
   "title": "Choose your username | KaaTia",
-  "head": "<title>Choose your username | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, build loadouts and write reviews.\">\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">",
+  "head": "<title>Choose your username | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, make lists and write reviews.\">\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">",
   "page": "welcome",
   "css": [
    "site",
@@ -171,7 +171,7 @@
  },
  "confirm": {
   "title": "Confirm | KaaTia",
-  "head": "<title>Confirm | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, build loadouts and write reviews.\">\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">",
+  "head": "<title>Confirm | KaaTia</title>\n<meta name=\"description\" content=\"Make a free KaaTia account to keep track of your games, make lists and write reviews.\">\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">",
   "page": "confirm",
   "css": [
    "site",

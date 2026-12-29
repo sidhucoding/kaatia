@@ -15,9 +15,9 @@ export default function Terms() { return (
 </section>
 <section className="glass s6">
 <h2>What you post</h2>
-<p>Your profile picture, reviews, lists, loadouts and feedback stay yours. By posting them you let KaaTia store them and show them on the site, for free, for as long as they are posted. Only post what you wrote yourself or are allowed to share.</p>
+<p>Your profile picture, reviews, lists and feedback stay yours. By posting them you let KaaTia store them and show them on the site, for free, for as long as they are posted. Only post what you wrote yourself or are allowed to share.</p>
 <p>Please don’t post anything that:</p>
-<ul><li>harasses, threatens or insults people, or attacks them for who they are</li><li>uses swear words or slurs. Usernames, reviews, lists, loadouts and feedback with those words can’t be saved</li><li>is sexual, or harms or exploits children in any way</li><li>gives away someone’s private details</li><li>is illegal, a scam, spam or advertising</li><li>copies someone else’s work without permission</li><li>pretends to be someone else</li></ul>
+<ul><li>harasses, threatens or insults people, or attacks them for who they are</li><li>uses swear words or slurs. Usernames, reviews, lists and feedback with those words can’t be saved</li><li>is sexual, or harms or exploits children in any way</li><li>gives away someone’s private details</li><li>is illegal, a scam, spam or advertising</li><li>copies someone else’s work without permission</li><li>pretends to be someone else</li></ul>
 <p>Also, don’t try to break the site, get around its limits, copy it in bulk with bots, or use several accounts to push votes.</p>
 </section>
 <section className="glass s2">

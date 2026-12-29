@@ -13,7 +13,7 @@ async function load() {
 }
 function draw() {
   const last = O.backups[0], fresh = last && Date.now() - Date.parse(last.at) < 36 * 36e5, recent = O.alerts.filter(a => Date.now() - Date.parse(a.at) < 864e5), down = O.breakers.filter(b => b.open), calls = O.speed.filter(s => s.name !== 'function worker'), slow = calls.filter(s => s.calls >= 5).sort((a, b) => b.p95 - a.p95)[0], todo = F.filter(f => !/done|closed/.test(f.status));
-  M.innerHTML = `<div class="head"><div><h1>Admin</h1><p class="soft">${some(O.people, 'player')}, ${some(O.reviews, 'review')}, ${some(O.lists, 'list')} and ${some(O.loadouts, 'loadout')}.</p></div><button class="btn" data-again>Refresh</button></div>
+  M.innerHTML = `<div class="head"><div><h1>Admin</h1><p class="soft">${some(O.people, 'player')}, ${some(O.reviews, 'review')} and ${some(O.lists, 'list')}.</p></div><button class="btn" data-again>Refresh</button></div>
   <div class="ops"><section class="glass ${fresh ? 'good' : 'bad'}"><h2>Backups</h2><p><b>${fresh ? 'Up to date' : 'No recent backup'}</b></p><p>${last ? `Last one ${day(last.at)}, ${num(last.rows)} saved things.` : 'The first one runs tonight.'}</p></section>
   <section class="glass ${O.waiting > 50 || O.failed.length ? 'bad' : 'good'}"><h2>Background jobs</h2><p><b>${O.failed.length ? `${O.failed.length} didn’t work` : 'All working'}</b></p><p>${O.waiting ? num(O.waiting) + ' waiting.' : 'Nothing is waiting.'}</p></section>
   <section class="glass ${down.length ? 'bad' : 'good'}"><h2>Outside services</h2><p><b>${down.length ? esc(down.map(b => b.name).join(', ')) + ' having trouble' : 'All answering'}</b></p><p>${down.length ? 'We stopped asking for a minute, and try again by ourselves.' : 'Steam and the others respond.'}</p></section>
