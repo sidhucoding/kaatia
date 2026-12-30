@@ -71,6 +71,8 @@ jobs:
         if: steps.reuse.outputs.yes != '1'
         run: |
           node --test tests/ops.test.mjs
+          node --experimental-strip-types --test tests/discord-buttons.test.mjs
+          node --test tests/discord.test.mjs
           npm install --no-save --no-audit --no-fund playwright-core@1.56.1
           CHROME="$(command -v google-chrome)" node --test tests/site.test.mjs
       - uses: actions/configure-pages@v6

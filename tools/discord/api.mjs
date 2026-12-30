@@ -12,8 +12,8 @@ export async function ask(method, path, body, files = [], tries = 0) {
 }
 export const say = t => { console.log(t); if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, t + '\n\n') };
 /* channels are written "👋・welcome"; here they are simply called welcome */
-export const plain = n => n.replace(/^[^\p{L}\p{N}]+/u, '').toLowerCase();
-export const link = (label, url) => ({type: 2, style: 5, label, url: /^https:/.test(url) ? url : SITE + url}), row = (...b) => [{type: 1, components: b}];
+export {plain} from '../../supabase/functions/discord/picks.js';
+export const link = (label, url) => ({type: 2, style: 5, label, url: /^https:/.test(url) ? url : SITE + url}), press = (label, custom_id, style = 3) => ({type: 2, style, label, custom_id}), row = (...b) => [{type: 1, components: b}];
 /* the bot's own message with this title: changed if it is there, written if it isn't. Changing one bothers nobody with a notification */
 export async function put(channel, bot, post, files = []) {
   const title = post.embeds.find(e => e.title).title, L = await ask('GET', `/channels/${channel}/messages?limit=50`), old = L.find(m => m.author.id === bot && m.embeds?.some(e => post.mark ? e.footer?.text === post.mark : e.title === title)); const {mark, ...body} = post;

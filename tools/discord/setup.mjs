@@ -3,8 +3,10 @@
    Safe to run again: it looks for what is already there, changes that, and adds what is missing. It never deletes anything.
    daily.mjs keeps the website channel, the duels and the news fresh. */
 import fs from 'node:fs';
+import {MEMBER} from '../../supabase/functions/discord/picks.js';
 import {TOKEN, ask, plain, put, say} from './api.mjs';
-import {AREAS, FILTERS, NEWCOMERS, P, POSTS, ROLES, sum} from './server.mjs';
+import {ABOUT, AREAS, FILTERS, P, POSTS, ROLES, sum} from './server.mjs';
+const DOOR = process.env.DISCORD_DOOR || 'https://nuusqaloznxjunlszhzm.supabase.co/functions/v1/discord';
 const soft = async (what, f) => { try { const r = await f(); console.log('Done: ' + what); return r } catch (e) { missed.push(`${what} (${e.message})`); console.log('Skipped: ' + missed.at(-1)) } }, missed = [];
 async function main() {
   if (!TOKEN) throw new Error('The secret DISCORD_BOT_TOKEN is missing. Add it in the repository under Settings > Secrets and variables > Actions.');
@@ -15,11 +17,21 @@ async function main() {
   const id = pick[0].id, G = '/guilds/' + id; if (!(BigInt(pick[0].permissions) & 8n)) throw new Error(`The bot needs Administrator while it builds the server. Open this link again and leave the box ticked: ${add}`);
   let all = await ask('GET', G + '/channels'); const known = new Set(AREAS.flatMap(a => [a.name, a.was, ...a.list.flatMap(c => [c.name, c.was])]).filter(Boolean).map(plain)), other = all.filter(c => !known.has(plain(c.name))); if (other.length > 5 && process.env.FORCE !== 'true') throw new Error(`This server already has ${other.length} channels of its own, so nothing was changed. Is it the right one?`);
 
-  const roles = await ask('GET', G + '/roles'), R = {}; for (const r of ROLES) { const old = roles.find(x => x.name === r.name), body = {permissions: '0', hoist: false, mentionable: false, ...r}; R[r.name] = (old ? await ask('PATCH', `${G}/roles/${old.id}`, body) : await ask('POST', G + '/roles', body)).id }
+  /* the buttons must work before any channel is hidden, or nobody could get in */
+  const door = await fetch(DOOR, {signal: AbortSignal.timeout(20000)}).then(r => r.json()).catch(() => ({})); if (!door.ready) throw new Error('The part that answers the buttons isn’t ready, so nothing was changed. Does Supabase have the current bot token (Edge Functions > Secrets > DISCORD_BOT_TOKEN)?');
+  await ask('PATCH', '/applications/@me', {interactions_endpoint_url: DOOR}); console.log('Done: buttons');
+
+  const roles = await ask('GET', G + '/roles'), R = {}; for (const r of ROLES) { const old = roles.find(x => !x.managed && plain(x.name) === plain(r.name)), body = {permissions: '0', hoist: false, mentionable: false, ...r}; R[r.name] = (old ? await ask('PATCH', `${G}/roles/${old.id}`, body) : await ask('POST', G + '/roles', body)).id }
   const base = roles.find(r => r.id === id); await ask('PATCH', `${G}/roles/${id}`, {permissions: String(BigInt(base.permissions) & ~(P.everyone | P.manage | P.channels | P.guild | P.kick | P.ban | 8n))}); console.log('Done: roles');
 
   /* the bot keeps its own way in, so it can still write in read-only and team channels */
-  const lock = (c, a) => [...(a.secret ? [{id, type: 0, allow: '0', deny: sum('view')}, {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}] : c?.read ? [{id, type: 0, allow: sum('view', 'history'), deny: sum('send', 'newthread', 'sendthread')}, {id: R.Moderator, type: 0, allow: sum('send'), deny: '0'}] : []), ...(a.secret || c?.read ? [{id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach'), deny: '0'}] : [])];
+  const lock = (c, a) => {
+    const team = {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}, us = {id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach', 'polls'), deny: '0'}, quiet = c?.read ? ['send', 'newthread', 'sendthread'] : [];
+    if (a.secret) return [{id, type: 0, allow: '0', deny: sum('view')}, team, us];
+    if (c?.first) return [{id, type: 0, allow: sum('view', 'history'), deny: sum(...quiet)}, team, us];
+    return [{id, type: 0, allow: '0', deny: sum('view', ...quiet)}, {id: R[MEMBER], type: 0, allow: sum('view'), deny: '0'}, team, us] };
+  /* Discord's own welcome questions need channels that are open to everybody, so they make way for the button */
+  await ask('PUT', G + '/onboarding', {enabled: false, prompts: [], default_channel_ids: [], mode: 0}); console.log('Done: welcome questions off');
   const C = {}, make = async (name, type, was, body) => { const fits = c => type === 4 ? c.type === 4 : type === 2 ? c.type === 2 : c.type === 0 || c.type === 5, old = all.find(c => fits(c) && plain(c.name) === plain(name)) || (was && all.find(c => fits(c) && plain(c.name) === plain(was))); return old ? ask('PATCH', '/channels/' + old.id, {name, ...body}) : ask('POST', G + '/channels', {name, type, ...body}) };
   for (const [i, a] of AREAS.entries()) {
     const top = await make(a.name, 4, a.was, {position: i, permission_overwrites: lock(null, a)});
@@ -27,8 +39,9 @@ async function main() {
   }
   console.log('Done: channels');
 
-  const icon = 'data:image/png;base64,' + fs.readFileSync(new URL('./art/icon.png', import.meta.url)).toString('base64'), g = await ask('GET', G);
+  const art = n => 'data:image/png;base64,' + fs.readFileSync(new URL(`./art/${n}.png`, import.meta.url)).toString('base64'), icon = art('icon'), g = await ask('GET', G);
   await soft('name, picture and safety settings', () => ask('PATCH', G, {name: 'KaaTia', icon, verification_level: 2, explicit_content_filter: 2, default_message_notifications: 1, system_channel_id: C.general, afk_channel_id: null}));
+  await soft('the bot’s own profile card', async () => { await ask('PATCH', '/users/@me', {avatar: icon, banner: art('bot-banner')}); await ask('PATCH', '/applications/@me', {description: ABOUT, tags: ['gaming', 'games', 'community', 'polls', 'news']}) });
   await soft('community features', () => ask('PATCH', G, {features: [...new Set([...g.features, 'COMMUNITY'])], rules_channel_id: C.rules, public_updates_channel_id: C['mod-alerts'], verification_level: 2, explicit_content_filter: 2, preferred_locale: 'en-US', description: 'Crown the greatest games, two at a time. The community of kaatia.com.'}));
   await soft('announcement channel people can follow', async () => { const x = all.find(c => c.id === C.announcements); if (x?.type !== 5) await ask('PATCH', '/channels/' + C.announcements, {type: 5}) });
 
@@ -39,19 +52,11 @@ async function main() {
 
   await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; const make = () => ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest}); /* a new server lists starter rules that don't really exist yet */ await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest).catch(e => { if (/404/.test(e.message)) return make(); throw e }) : make()) } });
 
-  await soft('questions for new members', async () => {
-    const now = await ask('GET', G + '/onboarding'); let n = Date.now(); const fresh = () => String((BigInt(n++) - 1420070400000n) << 22n);
-    const q = (title, L, more) => { const old = now.prompts?.find(p => p.title === title); return {id: old?.id || fresh(), type: 0, title, single_select: false, required: false, in_onboarding: true, ...more, options: L.map(([t, d, e, role]) => ({id: old?.options.find(o => o.title === t)?.id || fresh(), title: t, description: d, emoji_name: e, role_ids: [R[role]], channel_ids: []}))} };
-    await ask('PUT', G + '/onboarding', {enabled: true, mode: 0, default_channel_ids: NEWCOMERS.map(k => C[k]), prompts: [
-      q('What do you play on?', [['PC', null, '🖥️', 'PC'], ['PlayStation', null, '🎮', 'PlayStation'], ['Xbox', null, '🕹️', 'Xbox'], ['Nintendo', null, '🍄', 'Nintendo'], ['Mobile', null, '📱', 'Mobile']]),
-      q('What should we tell you about?', [['Site news', 'New features on kaatia.com', '📣', 'News pings'], ['Events', 'Tournaments and community game nights', '🏆', 'Event pings']])]});
-  });
-
   /* one invite that never runs out, for the website */
   const old = (await ask('GET', G + '/invites')).find(i => i.inviter?.id === bot.id && !i.max_age && !i.max_uses), code = (old || await ask('POST', `/channels/${C.welcome}/invites`, {max_age: 0, max_uses: 0, unique: true})).code;
   say(`**Your Discord server is ready.**\n\nInvite link for the website: https://discord.gg/${code}`);
   if (missed.length) say('These parts didn’t work:\n- ' + missed.join('\n- '));
-  say('Last step: the bot stays, to refresh the channels every day, but it no longer needs full control. In Discord, open **Server settings > Roles**, choose the bot’s own role, and switch **Administrator** off.');
+  say('Last step: the bot stays, to refresh the channels every day, but it no longer needs full control. In Discord, open **Server settings > Roles**, choose the bot’s own role, switch **Manage Roles** on (it hands out the roles), and switch **Administrator** off.');
   if (missed.length) process.exitCode = 1;
 }
 main().catch(e => { say('**Stopped.** ' + e.message); process.exitCode = 1 });
