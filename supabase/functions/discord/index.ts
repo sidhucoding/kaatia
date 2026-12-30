@@ -1,6 +1,7 @@
-/* Answers the buttons in KaaTia's Discord server: accepting the rules, picking roles, and /post (post.js).
+/* Answers the buttons in KaaTia's Discord server: accepting the rules, and /post (post.js). Once a minute the database wakes it to follow the role emojis (follow.js).
    Discord signs every request; anything without its signature is refused. Needs the secret DISCORD_BOT_TOKEN. Deployed with verify_jwt off, because Discord can't log in. */
-import {MEMBER, PICKS, green, halfOf, panel, plain} from './picks.js';
+import {look} from './follow.js';
+import {MEMBER, PICKS, plain} from './picks.js';
 import {form, may, preview, send} from './post.js';
 const API = Deno.env.get('DISCORD_API') || 'https://discord.com/api/v10', TOKEN = (Deno.env.get('DISCORD_BOT_TOKEN') || '').trim();
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json'}});
@@ -27,9 +28,20 @@ async function roles(guild: string) {
   const old = known.get(guild); if (old && Date.now() - old.at < 6e5) return old.ids;
   const L = await ask('GET', `/guilds/${guild}/roles`), ids = new Map<string, string>(L.filter((r: any) => !r.managed && r.permissions === '0').map((r: any) => [plain(r.name), r.id])); known.set(guild, {at: Date.now(), ids}); return ids;
 }
+/* our own database, for who picked what */
+const HOME = Deno.env.get('SUPABASE_URL') || '', ADMIN = (() => { try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); if (k.default) return k.default } catch { /* older projects */ } return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '' })();
+async function rpc(name: string, body = {}) { const r = await fetch(`${HOME}/rest/v1/rpc/${name}`, {method: 'POST', headers: {apikey: ADMIN, ...(ADMIN.startsWith('ey') ? {authorization: 'Bearer ' + ADMIN} : {}), 'content-type': 'application/json'}, body: JSON.stringify(body), signal: AbortSignal.timeout(10000)}); if (!r.ok) throw new Error(`database ${name} ${r.status}`); const t = await r.text(); return t ? JSON.parse(t) : null }
+const find = (L: any[], name: string) => L.find(c => plain(c.name) === name)?.id;
+/* looks every few seconds, for most of a minute */
+async function follow(secs = 52, pause = 4) {
+  const end = Date.now() + secs * 1000, mine = await ask('GET', '/users/@me/guilds'); if (mine.length !== 1) return; const guild = mine[0].id, channel = find(await ask('GET', `/guilds/${guild}/channels`), 'pick-your-roles'); if (!channel) return;
+  const have = await rpc('discord_have'), note = (what: string, who: string, on: boolean) => rpc('discord_note', {what, who, have: on}); let check = Math.floor(Date.now() / 60000) % PICKS.length;
+  while (Date.now() < end) { await look({ask, ids: await roles(guild), guild, channel, have, note, check}); check = -1; await new Promise(d => setTimeout(d, pause * 1000)) }
+}
 Deno.serve(async q => {
   if (q.method === 'GET') return J({ready: !!TOKEN && await app().then(() => true, () => false)});
   if (q.method !== 'POST') return J({error: 'Not allowed'}, 405);
+  const key = q.headers.get('x-worker-token'); if (key) { if (!TOKEN || await rpc('worker_ok', {token: key}).catch(() => false) !== true) return new Response('Not found', {status: 404}); const go = follow(+(Deno.env.get('FOLLOW_SECS') ?? 52), +(Deno.env.get('FOLLOW_PAUSE') ?? 4)).catch(e => console.error('discord follow', e.message)); later(go); return J({ok: true}, 202) }
   const body = await q.text(); if (body.length > 1e5 || !TOKEN || !await signed(q, body).catch(() => false)) return new Response('Bad signature', {status: 401});
   const i = JSON.parse(body); if (i.type === 1) return J({type: 1});
   const no = (content: string) => J({type: 4, data: {flags: 64, content}});
@@ -44,28 +56,14 @@ Deno.serve(async q => {
     if (what === 'post') { later(preview(i, more, extra || '', edit).catch(sorry)); return J({type: 5, data: {flags: 64}}) }
     later(send(i, more, extra || '', {ask, edit, roles}).catch(sorry)); return J({type: 7, data: {content: 'Posting…', components: []}});
   }
-  /* 64 = only they can see it, 32768 = the newer kind of message, with text between the buttons */
-  const OWN = 64 | 32768, yours = (ids: Map<string, string>, L = i.member.roles) => new Set([...ids].filter(([, id]) => L.includes(id)).map(([n]) => n));
-  if (what === 'accept') {
-    later((async () => {
-      const ids = await roles(i.guild_id), id = ids.get(plain(MEMBER)); if (!id) throw new Error('no Member role');
-      const had = i.member.roles.includes(id); if (!had) await ask('PUT', `/guilds/${i.guild_id}/members/${user}/roles/${id}`);
-      const hall = /^\d+$/.test(more || '') ? more : (await ask('GET', `/guilds/${i.guild_id}/channels`)).find((c: any) => plain(c.name) === 'introductions')?.id;
-      await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.\n\n**First stop:** say hi in ${hall ? `<#${hall}>` : 'introductions'} and tell us what you’re playing.\n**Then:** pick your roles here. Green ones are yours, and they show on your profile card. You can change them any time with **Pick your roles** under the rules.`, components: hall ? [{type: 1, components: [{type: 2, style: 5, label: 'Introduce yourself', url: `https://discord.com/channels/${i.guild_id}/${hall}`}]}] : []});
-      const on = yours(ids); for (const n of [0, 1]) await ask('POST', hook, {...quiet, flags: OWN, components: panel(n, on)}, false);
-    })().catch(sorry)); return J({type: 5, data: {flags: 64}});
-  }
-  if (what === 'roles') {
-    const ids = await roles(i.guild_id).catch(() => null); if (!ids) return no('That didn’t work. Please try again in a minute.');
-    const on = yours(ids); if (!on.has(plain(MEMBER))) return no('**Accept the rules first,** with the green button next to this one.');
-    later(ask('POST', hook, {...quiet, flags: OWN, components: panel(1, on)}, false).catch(sorry)); return J({type: 4, data: {...quiet, flags: OWN, components: panel(0, on)}});
-  }
-  /* a role: the button changes colour at once, in the same message, and the role follows. If that fails, the colours go back to what is true */
-  const p: any = PICKS.find(p => p.id === more), all: string[] = p?.list.map(([, n]: string[]) => plain(n)) || []; if (what !== 'role' || !all.includes(extra) || !((i.message?.flags || 0) & 32768)) return no('That button is out of date. Press **Pick your roles** under the rules.');
-  const on = green(i.message.components), off = on.has(extra), drop = off ? [extra] : p.one ? all.filter(n => on.has(n)) : []; for (const n of drop) on.delete(n); if (!off) on.add(extra);
+  if (what === 'later') return J({type: 7, data: {content: `No problem. The roles are in ${/^\d+$/.test(more || '') ? `<#${more}>` : 'pick-your-roles'} whenever you like.${/^\d+$/.test(extra || '') ? ` Come and say hi in <#${extra}>.` : ''}`, components: []}});
+  if (what !== 'accept') return no('That button is out of date. Roles are in the pick-your-roles channel now.');
   later((async () => {
-    const ids = await roles(i.guild_id), at = (n: string) => { if (!ids.get(n)) throw new Error('no role ' + n); return `/guilds/${i.guild_id}/members/${user}/roles/${ids.get(n)}` };
-    for (const n of drop) await ask('DELETE', at(n)); if (!off) await ask('PUT', at(extra));
-  })().catch(async e => { await sorry(e); const ids = await roles(i.guild_id), now = await ask('GET', `/guilds/${i.guild_id}/members/${user}`); await edit({components: panel(halfOf(more), yours(ids, now.roles))}) }).catch(() => {}));
-  return J({type: 7, data: {components: panel(halfOf(more), on)}});
+    const ids = await roles(i.guild_id), id = ids.get(plain(MEMBER)); if (!id) throw new Error('no Member role');
+    const had = i.member.roles.includes(id); if (!had) await ask('PUT', `/guilds/${i.guild_id}/members/${user}/roles/${id}`);
+    const L = await ask('GET', `/guilds/${i.guild_id}/channels`), hall = find(L, 'introductions'), door = find(L, 'pick-your-roles'), at = (c: string) => `https://discord.com/channels/${i.guild_id}/${c}`;
+    await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.${door ? `\n\n**Do you want to pick your roles?** They show on your profile card, so people can see what you play.` : ''}${hall ? `\n\nAfter that, come and say hi in <#${hall}>.` : ''}`, components: [{type: 1, components: [...(door ? [{type: 2, style: 5, label: 'Yes, pick my roles', url: at(door)}] : []), ...(hall ? [{type: 2, style: 5, label: 'Introduce yourself', url: at(hall)}] : []), {type: 2, style: 2, label: 'Not now', custom_id: `later:${door || ''}:${hall || ''}`}]}]});
+    /* somebody who was here before gets back what they had picked */
+    if (!had && HOME) for (const [k, L] of Object.entries(await rpc('discord_have') as Record<string, string[]>)) { const r = ids.get(k.split(':')[1]); if (r && L.includes(user)) await ask('PUT', `/guilds/${i.guild_id}/members/${user}/roles/${r}`) }
+  })().catch(sorry)); return J({type: 5, data: {flags: 64}});
 });

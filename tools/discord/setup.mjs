@@ -1,12 +1,12 @@
 /* Builds KaaTia's Discord server: roles, channels, rules, welcome, moderation and the invite link.
    Run it from GitHub: Actions > Set up Discord > Run workflow. It needs the secret DISCORD_BOT_TOKEN. The channels and texts are in server.mjs.
-   Safe to run again: it looks for what is already there, changes that, and adds what is missing. It never deletes anything, except the bot's own old messages (OLD_RULES) and channels (GONE), and those only if nobody else wrote in them.
+   Safe to run again: it looks for what is already there, changes that, and adds what is missing. It never deletes anything, except the bot's own old messages (OLD_RULES).
    daily.mjs keeps the website channel, the duels and the news fresh. */
 import fs from 'node:fs';
 import {MEMBER} from '../../supabase/functions/discord/picks.js';
 import {COMMANDS} from '../../supabase/functions/discord/post.js';
 import {TOKEN, ask, plain, put, say} from './api.mjs';
-import {ABOUT, AREAS, FILTERS, GONE, P, POSTS, ROLES, OLD_RULES, sum} from './server.mjs';
+import {ABOUT, AREAS, FILTERS, P, POSTS, ROLES, OLD_RULES, ROLE_POSTS, sum} from './server.mjs';
 const DOOR = process.env.DISCORD_DOOR || 'https://nuusqaloznxjunlszhzm.supabase.co/functions/v1/discord';
 const soft = async (what, f) => { try { const r = await f(); console.log('Done: ' + what); return r } catch (e) { missed.push(`${what} (${e.message})`); console.log('Skipped: ' + missed.at(-1)) } }, missed = [];
 /* the messages. This part works without Administrator */
@@ -16,6 +16,11 @@ async function texts(C, bot) {
     const m = await put(C[name], bot.id, post, art ? [art] : []); if (pin && !m.pinned) await ask('PUT', `/channels/${C[name]}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${C[name]}/pins/${m.id}`));
   });
 
+  /* nobody can add other emojis there, so these are the only ones */
+  for (const {marks, post} of ROLE_POSTS) await soft('roles: ' + post.embeds[0].title, async () => {
+    const c = C['pick-your-roles'], m = await put(c, bot.id, post), bare = e => e.replace(/\ufe0f/g, ''); for (const e of marks) if (!m.reactions?.some(r => r.me && bare(r.emoji.name) === bare(e))) await ask('PUT', `/channels/${c}/messages/${m.id}/reactions/${encodeURIComponent(e)}/@me`);
+    if (!m.pinned) await ask('PUT', `/channels/${c}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${c}/pins/${m.id}`));
+  });
   await soft('tidying the rules channel', async () => { for (const m of await ask('GET', `/channels/${C.rules}/messages?limit=50`)) if (m.author.id === bot.id && m.embeds?.length === 1 && OLD_RULES.includes(m.embeds[0].title)) await ask('DELETE', `/channels/${C.rules}/messages/${m.id}`) });
 }
 async function main() {
@@ -41,10 +46,10 @@ async function main() {
 
   /* the bot keeps its own way in, so it can still write in read-only and team channels */
   const lock = (c, a) => {
-    const team = {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}, us = {id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach', 'polls', 'everyone'), deny: '0'}, quiet = c?.read ? ['send', 'newthread', 'sendthread'] : [];
+    const team = {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}, us = {id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach', 'polls', 'everyone', ...(c?.emojis ? ['react', 'manage'] : [])), deny: '0'}, quiet = c?.read ? ['send', 'newthread', 'sendthread'] : [];
     if (a.secret) return [{id, type: 0, allow: '0', deny: sum('view')}, team, us];
     if (c?.first) return [{id, type: 0, allow: sum('view', 'history'), deny: sum(...quiet)}, team, us];
-    return [{id, type: 0, allow: '0', deny: sum('view', ...quiet)}, {id: R[MEMBER], type: 0, allow: sum('view'), deny: '0'}, team, us] };
+    return [{id, type: 0, allow: '0', deny: sum('view', ...quiet, ...(c?.emojis ? ['react'] : []))}, {id: R[MEMBER], type: 0, allow: sum('view'), deny: '0'}, team, us] };
   /* Discord's own welcome questions need channels that are open to everybody, so they make way for the button */
   await ask('PUT', G + '/onboarding', {enabled: false, prompts: [], default_channel_ids: [], mode: 0}); console.log('Done: welcome questions off');
   const C = {}, make = async (name, type, was, body) => { const fits = c => type === 4 ? c.type === 4 : type === 2 ? c.type === 2 : c.type === 0 || c.type === 5, old = all.find(c => fits(c) && plain(c.name) === plain(name)) || (was && all.find(c => fits(c) && plain(c.name) === plain(was))); return old ? ask('PATCH', '/channels/' + old.id, {name, ...body}) : ask('POST', G + '/channels', {name, type, ...body}) };
@@ -63,8 +68,6 @@ async function main() {
   await soft('announcement channel people can follow', async () => { const x = all.find(c => c.id === C.announcements); if (x?.type !== 5) await ask('PATCH', '/channels/' + C.announcements, {type: 5}) });
 
   await texts(C, bot);
-  for (const c of all.filter(c => c.type === 0 && GONE.includes(plain(c.name)))) await soft('removing the old channel ' + plain(c.name), async () => { const L = await ask('GET', `/channels/${c.id}/messages?limit=50`); if (L.length > 5 || L.some(m => m.author.id !== bot.id)) throw new Error('people wrote in it, so it stays'); await ask('DELETE', '/channels/' + c.id) });
-
   await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; const make = () => ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest}); /* a new server lists starter rules that don't really exist yet */ await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest).catch(e => { if (/404/.test(e.message)) return make(); throw e }) : make()) } });
 
   /* one invite that never runs out, for the website */
