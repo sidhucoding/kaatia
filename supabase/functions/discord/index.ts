@@ -1,6 +1,6 @@
 /* Answers the buttons in KaaTia's Discord server: accepting the rules, picking roles, and /post (post.js).
    Discord signs every request; anything without its signature is refused. Needs the secret DISCORD_BOT_TOKEN. Deployed with verify_jwt off, because Discord can't log in. */
-import {MEMBER, PICKS, buttons, plain} from './picks.js';
+import {MEMBER, PICKS, green, halfOf, panel, plain} from './picks.js';
 import {form, may, preview, send} from './post.js';
 const API = Deno.env.get('DISCORD_API') || 'https://discord.com/api/v10', TOKEN = (Deno.env.get('DISCORD_BOT_TOKEN') || '').trim();
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json'}});
@@ -44,23 +44,28 @@ Deno.serve(async q => {
     if (what === 'post') { later(preview(i, more, extra || '', edit).catch(sorry)); return J({type: 5, data: {flags: 64}}) }
     later(send(i, more, extra || '', {ask, edit, roles}).catch(sorry)); return J({type: 7, data: {content: 'Posting…', components: []}});
   }
+  /* 64 = only they can see it, 32768 = the newer kind of message, with text between the buttons */
+  const OWN = 64 | 32768, yours = (ids: Map<string, string>, L = i.member.roles) => new Set([...ids].filter(([, id]) => L.includes(id)).map(([n]) => n));
   if (what === 'accept') {
     later((async () => {
       const ids = await roles(i.guild_id), id = ids.get(plain(MEMBER)); if (!id) throw new Error('no Member role');
       const had = i.member.roles.includes(id); if (!had) await ask('PUT', `/guilds/${i.guild_id}/members/${user}/roles/${id}`);
       const hall = /^\d+$/.test(more || '') ? more : (await ask('GET', `/guilds/${i.guild_id}/channels`)).find((c: any) => plain(c.name) === 'introductions')?.id;
-      await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.\n\n**First stop:** say hi in ${hall ? `<#${hall}>` : 'introductions'} and tell us what you’re playing.\n**Then:** pick your roles with the buttons under the rules. They show on your profile card.`, components: hall ? [{type: 1, components: [{type: 2, style: 5, label: 'Introduce yourself', url: `https://discord.com/channels/${i.guild_id}/${hall}`}]}] : []});
+      await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.\n\n**First stop:** say hi in ${hall ? `<#${hall}>` : 'introductions'} and tell us what you’re playing.\n**Then:** pick your roles here. Green ones are yours, and they show on your profile card. You can change them any time with **Pick your roles** under the rules.`, components: hall ? [{type: 1, components: [{type: 2, style: 5, label: 'Introduce yourself', url: `https://discord.com/channels/${i.guild_id}/${hall}`}]}] : []});
+      const on = yours(ids); for (const n of [0, 1]) await ask('POST', hook, {...quiet, flags: OWN, components: panel(n, on)}, false);
     })().catch(sorry)); return J({type: 5, data: {flags: 64}});
   }
-  /* a role button: on if it was off, off if it was on. The answer is a private copy of the buttons, where somebody's own roles are green */
-  const p: any = PICKS.find(p => p.id === more), pick = p?.list.find(([, n]: string[]) => plain(n) === extra); if (what !== 'role' || !pick) return no('That button is out of date. Use the ones under the rules.');
-  const mine = !!((i.message?.flags || 0) & 64);
+  if (what === 'roles') {
+    const ids = await roles(i.guild_id).catch(() => null); if (!ids) return no('That didn’t work. Please try again in a minute.');
+    const on = yours(ids); if (!on.has(plain(MEMBER))) return no('**Accept the rules first,** with the green button next to this one.');
+    later(ask('POST', hook, {...quiet, flags: OWN, components: panel(1, on)}, false).catch(sorry)); return J({type: 4, data: {...quiet, flags: OWN, components: panel(0, on)}});
+  }
+  /* a role: the button changes colour at once, in the same message, and the role follows. If that fails, the colours go back to what is true */
+  const p: any = PICKS.find(p => p.id === more), all: string[] = p?.list.map(([, n]: string[]) => plain(n)) || []; if (what !== 'role' || !all.includes(extra) || !((i.message?.flags || 0) & 32768)) return no('That button is out of date. Press **Pick your roles** under the rules.');
+  const on = green(i.message.components), off = on.has(extra), drop = off ? [extra] : p.one ? all.filter(n => on.has(n)) : []; for (const n of drop) on.delete(n); if (!off) on.add(extra);
   later((async () => {
-    const ids = await roles(i.guild_id), has = (n: string) => i.member.roles.includes(ids.get(plain(n))), at = (n: string) => `/guilds/${i.guild_id}/members/${user}/roles/${ids.get(plain(n))}`;
-    if (!has(MEMBER)) return edit({content: '**Accept the rules first,** then you can pick your roles.', components: [{type: 1, components: [{type: 2, style: 3, label: 'I accept the rules', custom_id: 'accept:'}]}]});
-    const all = p.list.map(([, n]: string[]) => n), was = all.filter(has), off = has(pick[1]), drop = off ? [pick[1]] : p.one ? was : []; if (!ids.get(extra)) throw new Error('no role ' + extra);
-    for (const n of drop) await ask('DELETE', at(n)); if (!off) await ask('PUT', at(pick[1]));
-    const now = was.filter((n: string) => !drop.includes(n)).concat(off ? [] : [pick[1]]).map(plain);
-    await edit({content: `${off ? '➖' : '✅'} **${pick[1]}** ${off ? 'removed' : 'added'}. Your roles are green. Press one to add it, and again to remove it.`, components: buttons(p, now)});
-  })().catch(sorry)); return J(mine ? {type: 6} : {type: 5, data: {flags: 64}});
+    const ids = await roles(i.guild_id), at = (n: string) => { if (!ids.get(n)) throw new Error('no role ' + n); return `/guilds/${i.guild_id}/members/${user}/roles/${ids.get(n)}` };
+    for (const n of drop) await ask('DELETE', at(n)); if (!off) await ask('PUT', at(extra));
+  })().catch(async e => { await sorry(e); const ids = await roles(i.guild_id), now = await ask('GET', `/guilds/${i.guild_id}/members/${user}`); await edit({components: panel(halfOf(more), yours(ids, now.roles))}) }).catch(() => {}));
+  return J({type: 7, data: {components: panel(halfOf(more), on)}});
 });

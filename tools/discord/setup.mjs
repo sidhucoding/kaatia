@@ -1,12 +1,12 @@
 /* Builds KaaTia's Discord server: roles, channels, rules, welcome, moderation and the invite link.
    Run it from GitHub: Actions > Set up Discord > Run workflow. It needs the secret DISCORD_BOT_TOKEN. The channels and texts are in server.mjs.
-   Safe to run again: it looks for what is already there, changes that, and adds what is missing. It never deletes anything, except the channels in GONE, and those only if nobody but the bot wrote in them.
+   Safe to run again: it looks for what is already there, changes that, and adds what is missing. It never deletes anything, except the bot's own old messages (OLD_RULES) and channels (GONE), and those only if nobody else wrote in them.
    daily.mjs keeps the website channel, the duels and the news fresh. */
 import fs from 'node:fs';
 import {MEMBER} from '../../supabase/functions/discord/picks.js';
 import {COMMANDS} from '../../supabase/functions/discord/post.js';
 import {TOKEN, ask, plain, put, say} from './api.mjs';
-import {ABOUT, AREAS, FILTERS, GONE, P, POSTS, ROLES, ROLE_POSTS, sum} from './server.mjs';
+import {ABOUT, AREAS, FILTERS, GONE, P, POSTS, ROLES, OLD_RULES, sum} from './server.mjs';
 const DOOR = process.env.DISCORD_DOOR || 'https://nuusqaloznxjunlszhzm.supabase.co/functions/v1/discord';
 const soft = async (what, f) => { try { const r = await f(); console.log('Done: ' + what); return r } catch (e) { missed.push(`${what} (${e.message})`); console.log('Skipped: ' + missed.at(-1)) } }, missed = [];
 async function main() {
@@ -53,7 +53,7 @@ async function main() {
     const m = await put(C[name], bot.id, post, art ? [art] : []); if (pin && !m.pinned) await ask('PUT', `/channels/${C[name]}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${C[name]}/pins/${m.id}`));
   });
 
-  for (const p of ROLE_POSTS) await soft('role buttons: ' + p.embeds[0].title, () => put(C.rules, bot.id, p));
+  await soft('tidying the rules channel', async () => { for (const m of await ask('GET', `/channels/${C.rules}/messages?limit=50`)) if (m.author.id === bot.id && m.embeds?.length === 1 && OLD_RULES.includes(m.embeds[0].title)) await ask('DELETE', `/channels/${C.rules}/messages/${m.id}`) });
   for (const c of all.filter(c => c.type === 0 && GONE.includes(plain(c.name)))) await soft('removing the old channel ' + plain(c.name), async () => { const L = await ask('GET', `/channels/${c.id}/messages?limit=50`); if (L.length > 5 || L.some(m => m.author.id !== bot.id)) throw new Error('people wrote in it, so it stays'); await ask('DELETE', '/channels/' + c.id) });
 
   await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; const make = () => ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest}); /* a new server lists starter rules that don't really exist yet */ await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest).catch(e => { if (/404/.test(e.message)) return make(); throw e }) : make()) } });
