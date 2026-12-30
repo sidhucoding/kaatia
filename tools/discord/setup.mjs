@@ -9,13 +9,27 @@ import {TOKEN, ask, plain, put, say} from './api.mjs';
 import {ABOUT, AREAS, FILTERS, GONE, P, POSTS, ROLES, OLD_RULES, sum} from './server.mjs';
 const DOOR = process.env.DISCORD_DOOR || 'https://nuusqaloznxjunlszhzm.supabase.co/functions/v1/discord';
 const soft = async (what, f) => { try { const r = await f(); console.log('Done: ' + what); return r } catch (e) { missed.push(`${what} (${e.message})`); console.log('Skipped: ' + missed.at(-1)) } }, missed = [];
+/* the messages. This part works without Administrator */
+async function texts(C, bot) {
+  for (const [name, {art, pin, ...post}] of Object.entries(POSTS(C))) await soft('message in ' + name, async () => {
+    if (art) post.embeds = [{color: post.embeds[0].color, image: {url: 'attachment://' + art}}, ...post.embeds];
+    const m = await put(C[name], bot.id, post, art ? [art] : []); if (pin && !m.pinned) await ask('PUT', `/channels/${C[name]}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${C[name]}/pins/${m.id}`));
+  });
+
+  await soft('tidying the rules channel', async () => { for (const m of await ask('GET', `/channels/${C.rules}/messages?limit=50`)) if (m.author.id === bot.id && m.embeds?.length === 1 && OLD_RULES.includes(m.embeds[0].title)) await ask('DELETE', `/channels/${C.rules}/messages/${m.id}`) });
+}
 async function main() {
   if (!TOKEN) throw new Error('The secret DISCORD_BOT_TOKEN is missing. Add it in the repository under Settings > Secrets and variables > Actions.');
   const bot = await ask('GET', '/users/@me').catch(e => { throw e.status === 401 ? new Error('Discord didn’t accept the bot token. Make a new one (Bot > Reset Token) and save it again.') : e }), mine = await ask('GET', '/users/@me/guilds');
   const add = `https://discord.com/oauth2/authorize?client_id=${(await ask('GET', '/oauth2/applications/@me')).id}&scope=bot&permissions=8`;
   if (!mine.length) { say(`**The bot isn’t in a server yet.** Open this link, choose your new server, press Authorize, then run this again:\n\n${add}`); return }
   const pick = process.env.DISCORD_SERVER ? mine.filter(g => g.id === process.env.DISCORD_SERVER) : mine; if (pick.length !== 1) throw new Error('The bot is in more than one server. Remove it from the others first, so nothing is changed in the wrong one.');
-  const id = pick[0].id, G = '/guilds/' + id; if (!(BigInt(pick[0].permissions) & 8n)) throw new Error(`The bot needs Administrator while it builds the server. Open this link again and leave the box ticked: ${add}`);
+  const id = pick[0].id, G = '/guilds/' + id; 
+  if (!(BigInt(pick[0].permissions) & 8n)) {
+    const have = await ask('GET', G + '/channels'), C = {}; for (const c of AREAS.flatMap(a => a.list)) C[c.name] = have.find(x => plain(x.name) === plain(c.name))?.id;
+    if (Object.values(C).some(x => !x)) throw new Error(`The bot needs Administrator to add channels. Open this link again and leave the box ticked: ${add}`);
+    await texts(C, bot); say('The messages are up to date. Channels, roles and settings were left alone, because the bot has no Administrator.'); if (missed.length) { say('These parts didn’t work:\n- ' + missed.join('\n- ')); process.exitCode = 1 } return;
+  }
   let all = await ask('GET', G + '/channels'); const known = new Set(AREAS.flatMap(a => [a.name, a.was, ...a.list.flatMap(c => [c.name, c.was])]).filter(Boolean).map(plain)), other = all.filter(c => !known.has(plain(c.name))); if (other.length > 5 && process.env.FORCE !== 'true') throw new Error(`This server already has ${other.length} channels of its own, so nothing was changed. Is it the right one?`);
 
   /* the buttons must work before any channel is hidden, or nobody could get in */
@@ -48,12 +62,7 @@ async function main() {
   await soft('community features', () => ask('PATCH', G, {features: [...new Set([...g.features, 'COMMUNITY'])], rules_channel_id: C.rules, public_updates_channel_id: C['mod-alerts'], verification_level: 2, explicit_content_filter: 2, preferred_locale: 'en-US', description: 'Crown the greatest games, two at a time. The community of kaatia.com.'}));
   await soft('announcement channel people can follow', async () => { const x = all.find(c => c.id === C.announcements); if (x?.type !== 5) await ask('PATCH', '/channels/' + C.announcements, {type: 5}) });
 
-  for (const [name, {art, pin, ...post}] of Object.entries(POSTS(C))) await soft('message in ' + name, async () => {
-    if (art) post.embeds = [{color: post.embeds[0].color, image: {url: 'attachment://' + art}}, ...post.embeds];
-    const m = await put(C[name], bot.id, post, art ? [art] : []); if (pin && !m.pinned) await ask('PUT', `/channels/${C[name]}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${C[name]}/pins/${m.id}`));
-  });
-
-  await soft('tidying the rules channel', async () => { for (const m of await ask('GET', `/channels/${C.rules}/messages?limit=50`)) if (m.author.id === bot.id && m.embeds?.length === 1 && OLD_RULES.includes(m.embeds[0].title)) await ask('DELETE', `/channels/${C.rules}/messages/${m.id}`) });
+  await texts(C, bot);
   for (const c of all.filter(c => c.type === 0 && GONE.includes(plain(c.name)))) await soft('removing the old channel ' + plain(c.name), async () => { const L = await ask('GET', `/channels/${c.id}/messages?limit=50`); if (L.length > 5 || L.some(m => m.author.id !== bot.id)) throw new Error('people wrote in it, so it stays'); await ask('DELETE', '/channels/' + c.id) });
 
   await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; const make = () => ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest}); /* a new server lists starter rules that don't really exist yet */ await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest).catch(e => { if (/404/.test(e.message)) return make(); throw e }) : make()) } });
