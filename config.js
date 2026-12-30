@@ -8,5 +8,7 @@ window.CONFIG = {
      This is the public Client ID. The Client Secret stays in Supabase. If it's empty, Google login goes through Supabase. */
   googleId: '',
   /* The support email address. It is shown in the footer, on the profile page, on the feedback page and on the Terms, Privacy and Credits pages. */
-  contact: 'support@kaatia.com'
+  contact: 'support@kaatia.com',
+  /* The Discord invite, such as https://discord.gg/abc123. While it's empty, the footer says Soon. */
+  discord: ''
 };

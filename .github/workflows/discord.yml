@@ -1,0 +1,15 @@
+name: Set up Discord
+# Only runs when somebody presses "Run workflow". See tools/discord.mjs.
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: discord
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tools/discord.mjs
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}

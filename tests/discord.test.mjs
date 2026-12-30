@@ -1,0 +1,26 @@
+/* Builds the Discord server twice against a pretend Discord: the second time must change nothing in number. node --test tests/discord.test.mjs */
+import {test} from 'node:test'; import assert from 'node:assert/strict'; import http from 'node:http'; import {spawn} from 'node:child_process';
+const S = {n: 100, guilds: [{id: '1', permissions: '8'}], guild: {id: '1', features: ['NEWS']}, roles: [{id: '1', name: '@everyone', permissions: String((1n << 17n) | (1n << 10n) | (1n << 11n))}], channels: [{id: '2', type: 4, name: 'Text Channels'}, {id: '3', type: 0, name: 'general', parent_id: '2'}, {id: '4', type: 4, name: 'Voice Channels'}, {id: '5', type: 2, name: 'General', parent_id: '4'}], rules: [], msgs: {}, invites: [], onboarding: {prompts: []}, deleted: 0, limited: false};
+const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d).on('end', () => {
+  const o = b ? JSON.parse(b) : null, p = q.url.split('?')[0], m = q.method, out = (x, c = 200) => { r.writeHead(c, {'content-type': 'application/json'}); r.end(c === 204 ? '' : JSON.stringify(x)) }, add = L => { const x = {id: String(++S.n), ...o}; L.push(x); return out(x, 201) }, edit = (L, id) => { const x = L.find(x => x.id === id); Object.assign(x, o); return out(x) };
+  assert.equal(q.headers.authorization, 'Bot good'); if (m === 'DELETE') S.deleted++;
+  if (m === 'POST' && !S.limited) { S.limited = true; return out({retry_after: .05, message: 'slow'}, 429) }
+  if (p === '/users/@me') return out({id: '99'}); if (p === '/users/@me/guilds') return out(S.guilds); if (p === '/oauth2/applications/@me') return out({id: '77'});
+  if (p === '/guilds/1') { if (m === 'PATCH') { if (o.icon) assert.match(o.icon, /^data:image\/png;base64,/); Object.assign(S.guild, o) } return out(S.guild) }
+  let x; if (p === '/guilds/1/roles') return m === 'GET' ? out(S.roles) : add(S.roles); if (x = /^\/guilds\/1\/roles\/(\d+)$/.exec(p)) return edit(S.roles, x[1]);
+  if (p === '/guilds/1/channels') return m === 'GET' ? out(S.channels) : add(S.channels); if (x = /^\/channels\/(\d+)$/.exec(p)) { if (o.type === 5) assert.ok(S.guild.features.includes('COMMUNITY')); return edit(S.channels, x[1]) }
+  if (x = /^\/channels\/(\d+)\/messages$/.exec(p)) { const L = S.msgs[x[1]] ??= []; if (m === 'GET') return out(L); o.author = {id: '99'}; return add(L) } if (x = /^\/channels\/(\d+)\/messages\/(\d+)$/.exec(p)) return edit(S.msgs[x[1]], x[2]); if (/pins/.test(p)) return out(null, 204);
+  if (p === '/guilds/1/auto-moderation/rules') return m === 'GET' ? out(S.rules) : add(S.rules); if (x = /rules\/(\d+)$/.exec(p)) return edit(S.rules, x[1]);
+  if (p === '/guilds/1/onboarding') { if (m === 'PUT') { const D = o.default_channel_ids.map(i => S.channels.find(c => c.id === i)), open = D.filter(c => !c.permission_overwrites.length); assert.ok(D.length >= 7 && D.every(Boolean) && open.length >= 5); S.onboarding = o } return out(S.onboarding) }
+  if (p === '/guilds/1/invites') return out(S.invites); if (/invites$/.test(p)) { o.code = 'abc123'; o.inviter = {id: '99'}; return add(S.invites) } out({message: 'unknown ' + m + p}, 404) }) });
+await new Promise(d => srv.listen(0, d));
+const run = env => new Promise(d => { let t = ''; const c = spawn(process.execPath, [new URL('../tools/discord.mjs', import.meta.url).pathname], {env: {PATH: process.env.PATH, DISCORD_API: 'http://localhost:' + srv.address().port, DISCORD_BOT_TOKEN: 'good', ...env}}); c.stdout.on('data', x => t += x); c.stderr.on('data', x => t += x); c.on('close', code => d({code, t})) });
+const count = () => [S.roles.length, S.channels.length, S.rules.length, Object.values(S.msgs).flat().length, S.invites.length, S.onboarding.prompts.length];
+test('without a server it only gives the link to add the bot', async () => { const g = S.guilds; S.guilds = []; const r = await run(); S.guilds = g; assert.equal(r.code, 0); assert.match(r.t, /client_id=77&scope=bot&permissions=8/); assert.equal(S.roles.length, 1) });
+test('it refuses to touch a server that is already in use, or the wrong one of two', async () => { S.channels.push(...[1, 2, 3, 4, 5, 6].map(i => ({id: '9' + i, type: 0, name: 'old-' + i}))); assert.match((await run()).t, /nothing was changed/); S.channels.length = 4; S.guilds.push({id: '8', permissions: '8'}); assert.match((await run()).t, /more than one server/); S.guilds.pop(); assert.equal(S.roles.length, 1) });
+test('it builds everything, and a second run adds nothing', async () => {
+  const a = await run(); assert.equal(a.code, 0, a.t); assert.match(a.t, /discord\.gg\/abc123/); const n = count(); assert.deepEqual(n, [9, 23, 3, 3, 1, 2]); const ids = JSON.stringify(S.onboarding.prompts.map(p => p.options.map(o => o.id)));
+  const b = await run(); assert.equal(b.code, 0, b.t); assert.deepEqual(count(), n); assert.equal(JSON.stringify(S.onboarding.prompts.map(p => p.options.map(o => o.id))), ids); assert.equal(S.deleted, 0); assert.ok(!(a.t + b.t).includes('good'));
+  const c = n => S.channels.find(c => c.name === n); assert.equal(c('general').id, '3'); assert.equal(c('Lounge').id, '5'); assert.equal(c('announcements').type, 5); assert.equal(BigInt(S.roles[0].permissions) & (1n << 17n), 0n);
+  for (const n of ['mod-chat', 'mod-alerts']) assert.equal(BigInt(c(n).permission_overwrites[0].deny) & (1n << 10n), 1n << 10n) });
+test.after(() => srv.close());
