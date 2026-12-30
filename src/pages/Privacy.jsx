@@ -2,7 +2,7 @@ import {Contact, CLOUD} from '../components/Legal.jsx';
 export default function Privacy() { return (
 <main className="wrap page legal full"><article>
 <header><h1>Privacy policy</h1>
-<p className="soft">Last updated December 28, 2026</p>
+<p className="soft">Last updated December 30, 2026</p>
 <p className="big">KaaTia has no ads and no tracking cookies, and we don’t follow what you do. We don’t sell your data. This page explains the little that is saved, and which other companies are involved.</p></header>
 <div className="lg">
 <section className="glass s6">
@@ -31,7 +31,7 @@ export default function Privacy() { return (
 <section className="glass s3">
 <h2>If you make an account</h2>
 <p data-when="local" hidden={CLOUD}><strong>Accounts aren’t open yet.</strong> When they are, this is what will be saved.</p>
-<ul><li><strong>Your email address and login details</strong>, so you can log in. Your password is stored scrambled, and we can’t read it. If you log in with Twitch, Google or Discord, they send us your email, username and account number, never your password.</li><li><strong>Your profile picture</strong>, if you add one. It’s made small on your device first, which also removes details such as where a photo was taken. Everyone can see it.</li><li><strong>Your username and what you post</strong>: reviews, lists, the status of your games, arena champions and feedback. All of this is public. Reviews show on game pages, and other players can open your profile when they’re logged in.</li><li><strong>Your feedback points and reports.</strong> Other people only see the total number of points, not who gave them. Reports are only seen by us.</li></ul>
+<ul><li><strong>Your email address and login details</strong>, so you can log in. Your password is stored scrambled, and we can’t read it. If you log in with Twitch, Google or Discord, they send us your email, username and account number, never your password.</li><li><strong>Your profile picture</strong>, if you add one. It’s made small on your device first, which also removes details such as where a photo was taken. Everyone can see it.</li><li><strong>Your username and what you post</strong>: reviews, lists, the status of your games, arena champions and feedback. All of this is public. Reviews show on game pages, and other players can open your profile when they’re logged in.</li><li><strong>Your feedback points and reports.</strong> Other people only see the total number of points, not who gave them. Reports are only seen by us.</li><li><strong>Roles in our Discord server.</strong> If you pick roles there, we keep your Discord account number with the roles you picked, until you remove them.</li></ul>
 <h3>If you connect Steam</h3>
 <p>This is up to you. You sign in on Steam’s own page, so we never see your Steam password. We then save your public Steam ID, name, picture and level, and the games you own with how long you’ve played them. We ask Steam for this when you connect, when you press Refresh, and once a night to keep your hours up to date. It shows on your profile unless you choose Hide from others, and Disconnect deletes it. While you’re logged in, opening a game’s page also asks Steam for your achievements in that game and how many people are playing it. We don’t store that.</p>
 <h3>If you connect Xbox</h3>
