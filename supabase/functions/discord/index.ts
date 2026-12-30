@@ -1,11 +1,12 @@
-/* Answers the buttons in KaaTia's Discord server: accepting the rules, and picking roles.
+/* Answers the buttons in KaaTia's Discord server: accepting the rules, picking roles, and /post (post.js).
    Discord signs every request; anything without its signature is refused. Needs the secret DISCORD_BOT_TOKEN. Deployed with verify_jwt off, because Discord can't log in. */
 import {MEMBER, PICKS, plain} from './picks.js';
+import {form, may, preview, send} from './post.js';
 const API = Deno.env.get('DISCORD_API') || 'https://discord.com/api/v10', TOKEN = (Deno.env.get('DISCORD_BOT_TOKEN') || '').trim();
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json'}});
 const later = (p: Promise<unknown>) => { const E = (globalThis as any).EdgeRuntime; if (E?.waitUntil) E.waitUntil(p) };
 async function ask(method: string, path: string, body?: unknown, bot = true, tries = 0): Promise<any> {
-  const r = await fetch(API + path, {method, headers: {'content-type': 'application/json', 'user-agent': 'DiscordBot (https://kaatia.com, 1.0)', ...(bot ? {authorization: 'Bot ' + TOKEN} : {})}, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000)});
+  const r = await fetch(API + path, {method, headers: {...(body instanceof FormData ? {} : {'content-type': 'application/json'}), 'user-agent': 'DiscordBot (https://kaatia.com, 1.0)', ...(bot ? {authorization: 'Bot ' + TOKEN} : {})}, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000)});
   if ((r.status === 429 || r.status >= 500) && tries < 3) { const o = await r.json().catch(() => ({})); await new Promise(d => setTimeout(d, Math.min(5, o.retry_after || 1) * 1000 + 100)); return ask(method, path, body, bot, tries + 1) }
   if (!r.ok) { const o = await r.json().catch(() => ({})); throw new Error(`${method} ${path.replace(/\/webhooks\/.*/, '/webhooks').replace(/\d{15,}/g, 'id')}: ${r.status} ${o.message || ''}`) }
   return r.status === 204 ? null : r.json();
@@ -31,10 +32,18 @@ Deno.serve(async q => {
   if (q.method !== 'POST') return J({error: 'Not allowed'}, 405);
   const body = await q.text(); if (body.length > 1e5 || !TOKEN || !await signed(q, body).catch(() => false)) return new Response('Bad signature', {status: 401});
   const i = JSON.parse(body); if (i.type === 1) return J({type: 1});
-  if (i.type !== 3 || !i.guild_id || !i.member) return J({type: 4, data: {flags: 64, content: 'That doesn’t work here.'}});
-  const [what, more] = i.data.custom_id.split(':'), hook = `/webhooks/${i.application_id}/${i.token}`, user = i.member.user.id, quiet = {allowed_mentions: {parse: []}};
-  const edit = (data: object) => ask('PATCH', hook + '/messages/@original', {...quiet, ...data}, false);
+  const no = (content: string) => J({type: 4, data: {flags: 64, content}});
+  if (![2, 3, 5].includes(i.type) || !i.guild_id || !i.member) return no('That doesn’t work here.');
+  if (i.type === 2) { const o = Object.fromEntries((i.data.options || []).map((x: any) => [x.name, x.value])); return i.data.name !== 'post' ? no('That command is out of date.') : !may(i) ? no('Only the team can post as KaaTia.') : J(form(o.channel, o.ping)) }
+  const [what, more, extra] = i.data.custom_id.split(':'), hook = `/webhooks/${i.application_id}/${i.token}`, user = i.member.user.id, quiet = {allowed_mentions: {parse: []}};
+  const edit = (data: any) => ask('PATCH', hook + '/messages/@original', data instanceof FormData ? data : {...quiet, ...data}, false);
   const sorry = (e: Error) => { console.error('discord', what, e.message); return ask('POST', hook, {...quiet, flags: 64, content: 'That didn’t work. Please try again in a minute. If it keeps happening, write to support@kaatia.com.'}, false).catch(() => {}) };
+  if (['post', 'send', 'drop'].includes(what)) {
+    if (!may(i)) return no('Only the team can post as KaaTia.');
+    if (what === 'drop') return J({type: 7, data: {content: 'Cancelled. Nothing was posted.', embeds: [], components: [], attachments: []}});
+    if (what === 'post') { later(preview(i, more, extra || '', edit).catch(sorry)); return J({type: 5, data: {flags: 64}}) }
+    later(send(i, more, extra || '', {ask, edit, roles}).catch(sorry)); return J({type: 7, data: {content: 'Posting…', components: []}});
+  }
   if (what === 'accept') {
     later((async () => {
       const ids = await roles(i.guild_id), id = ids.get(plain(MEMBER)); if (!id) throw new Error('no Member role');

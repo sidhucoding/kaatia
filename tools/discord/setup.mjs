@@ -4,6 +4,7 @@
    daily.mjs keeps the website channel, the duels and the news fresh. */
 import fs from 'node:fs';
 import {MEMBER} from '../../supabase/functions/discord/picks.js';
+import {COMMANDS} from '../../supabase/functions/discord/post.js';
 import {TOKEN, ask, plain, put, say} from './api.mjs';
 import {ABOUT, AREAS, FILTERS, P, POSTS, ROLES, sum} from './server.mjs';
 const DOOR = process.env.DISCORD_DOOR || 'https://nuusqaloznxjunlszhzm.supabase.co/functions/v1/discord';
@@ -26,7 +27,7 @@ async function main() {
 
   /* the bot keeps its own way in, so it can still write in read-only and team channels */
   const lock = (c, a) => {
-    const team = {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}, us = {id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach', 'polls'), deny: '0'}, quiet = c?.read ? ['send', 'newthread', 'sendthread'] : [];
+    const team = {id: R.Moderator, type: 0, allow: sum('view', 'send', 'history'), deny: '0'}, us = {id: bot.id, type: 1, allow: sum('view', 'send', 'history', 'embed', 'attach', 'polls', 'everyone'), deny: '0'}, quiet = c?.read ? ['send', 'newthread', 'sendthread'] : [];
     if (a.secret) return [{id, type: 0, allow: '0', deny: sum('view')}, team, us];
     if (c?.first) return [{id, type: 0, allow: sum('view', 'history'), deny: sum(...quiet)}, team, us];
     return [{id, type: 0, allow: '0', deny: sum('view', ...quiet)}, {id: R[MEMBER], type: 0, allow: sum('view'), deny: '0'}, team, us] };
@@ -41,7 +42,9 @@ async function main() {
 
   const art = n => 'data:image/png;base64,' + fs.readFileSync(new URL(`./art/${n}.png`, import.meta.url)).toString('base64'), icon = art('icon'), g = await ask('GET', G);
   await soft('name, picture and safety settings', () => ask('PATCH', G, {name: 'KaaTia', icon, verification_level: 2, explicit_content_filter: 2, default_message_notifications: 1, system_channel_id: C.general, afk_channel_id: null}));
-  await soft('the bot’s own profile card', async () => { await ask('PATCH', '/users/@me', {avatar: icon, banner: art('bot-banner')}); await ask('PATCH', '/applications/@me', {description: ABOUT, tags: ['gaming', 'games', 'community', 'polls', 'news']}) });
+  await soft('the bot’s own profile card', async () => { if (!bot.avatar) await ask('PATCH', '/users/@me', {avatar: icon}); await ask('PATCH', '/applications/@me', {description: ABOUT, tags: ['gaming', 'games', 'community', 'polls', 'news']}) });
+  await soft('the bot’s banner', async () => { if (!bot.banner) await ask('PATCH', '/users/@me', {banner: art('bot-banner')}); else console.log('The bot already has a banner, so it stays.') });
+  await soft('the /post command', async () => ask('PUT', `/applications/${(await ask('GET', '/oauth2/applications/@me')).id}/guilds/${id}/commands`, COMMANDS));
   await soft('community features', () => ask('PATCH', G, {features: [...new Set([...g.features, 'COMMUNITY'])], rules_channel_id: C.rules, public_updates_channel_id: C['mod-alerts'], verification_level: 2, explicit_content_filter: 2, preferred_locale: 'en-US', description: 'Crown the greatest games, two at a time. The community of kaatia.com.'}));
   await soft('announcement channel people can follow', async () => { const x = all.find(c => c.id === C.announcements); if (x?.type !== 5) await ask('PATCH', '/channels/' + C.announcements, {type: 5}) });
 
