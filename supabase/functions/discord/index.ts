@@ -1,6 +1,6 @@
 /* Answers the buttons in KaaTia's Discord server: accepting the rules, picking roles, and /post (post.js).
    Discord signs every request; anything without its signature is refused. Needs the secret DISCORD_BOT_TOKEN. Deployed with verify_jwt off, because Discord can't log in. */
-import {MEMBER, PICKS, plain} from './picks.js';
+import {MEMBER, PICKS, buttons, plain} from './picks.js';
 import {form, may, preview, send} from './post.js';
 const API = Deno.env.get('DISCORD_API') || 'https://discord.com/api/v10', TOKEN = (Deno.env.get('DISCORD_BOT_TOKEN') || '').trim();
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json'}});
@@ -25,8 +25,6 @@ async function roles(guild: string) {
   const old = known.get(guild); if (old && Date.now() - old.at < 6e5) return old.ids;
   const L = await ask('GET', `/guilds/${guild}/roles`), ids = new Map<string, string>(L.filter((r: any) => !r.managed && r.permissions === '0').map((r: any) => [plain(r.name), r.id])); known.set(guild, {at: Date.now(), ids}); return ids;
 }
-const picker = (ids: Map<string, string>, has: string[]) => PICKS.map((p: any) => { const options = p.list.map(([e, n]: string[]) => ({e, n, id: ids.get(plain(n))})).filter((o: any) => o.id).map((o: any) => ({label: o.n, value: o.id, emoji: {name: o.e}, default: has.includes(o.id)})); return {type: 1, components: [{type: 3, custom_id: 'pick:' + p.id, placeholder: p.ask, min_values: 0, max_values: p.one ? 1 : options.length, options}]} }).filter(r => r.components[0].options.length);
-const PICK = '**Now pick your roles.** They show on your profile card, so people can see what you play. Skip any you like.';
 Deno.serve(async q => {
   if (q.method === 'GET') return J({ready: !!TOKEN && await app().then(() => true, () => false)});
   if (q.method !== 'POST') return J({error: 'Not allowed'}, 405);
@@ -48,16 +46,19 @@ Deno.serve(async q => {
     later((async () => {
       const ids = await roles(i.guild_id), id = ids.get(plain(MEMBER)); if (!id) throw new Error('no Member role');
       const had = i.member.roles.includes(id); if (!had) await ask('PUT', `/guilds/${i.guild_id}/members/${user}/roles/${id}`);
-      const go = /^\d+$/.test(more || '');
-      await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.\n\n**First stop:** ${go ? `say hi in <#${more}>` : 'say hi in introductions'}. Tell us what you’re playing.`, components: go ? [{type: 1, components: [{type: 2, style: 5, label: 'Introduce yourself', url: `https://discord.com/channels/${i.guild_id}/${more}`}]}] : []});
-      await ask('POST', hook, {...quiet, flags: 64, content: PICK, components: picker(ids, i.member.roles)}, false);
+      const hall = /^\d+$/.test(more || '') ? more : (await ask('GET', `/guilds/${i.guild_id}/channels`)).find((c: any) => plain(c.name) === 'introductions')?.id;
+      await edit({content: `**${had ? 'You’re already in.' : 'Thank you, you’re in!'}** Every channel is open to you now.\n\n**First stop:** say hi in ${hall ? `<#${hall}>` : 'introductions'} and tell us what you’re playing.\n**Then:** pick your roles with the buttons under the rules. They show on your profile card.`, components: hall ? [{type: 1, components: [{type: 2, style: 5, label: 'Introduce yourself', url: `https://discord.com/channels/${i.guild_id}/${hall}`}]}] : []});
     })().catch(sorry)); return J({type: 5, data: {flags: 64}});
   }
-  if (what === 'roles') { later(roles(i.guild_id).then(ids => edit({content: PICK, components: picker(ids, i.member.roles)})).catch(sorry)); return J({type: 5, data: {flags: 64}}) }
-  const p: any = PICKS.find(p => p.id === more); if (what !== 'pick' || !p) return J({type: 4, data: {flags: 64, content: 'That button is out of date.'}});
+  /* a role button: on if it was off, off if it was on. The answer is a private copy of the buttons, where somebody's own roles are green */
+  const p: any = PICKS.find(p => p.id === more), pick = p?.list.find(([, n]: string[]) => plain(n) === extra); if (what !== 'role' || !pick) return no('That button is out of date. Use the ones under the rules.');
+  const mine = !!((i.message?.flags || 0) & 64);
   later((async () => {
-    const ids = await roles(i.guild_id), ours = p.list.map(([, n]: string[]) => ids.get(plain(n))).filter(Boolean), want = (i.data.values || []).filter((v: string) => ours.includes(v));
-    const now = (await ask('GET', `/guilds/${i.guild_id}/members/${user}`)).roles, next = [...now.filter((r: string) => !ours.includes(r)), ...want];
-    await ask('PATCH', `/guilds/${i.guild_id}/members/${user}`, {roles: next}); await edit({content: PICK + '\n\n✅ Saved.', components: picker(ids, next)});
-  })().catch(sorry)); return J({type: 6});
+    const ids = await roles(i.guild_id), has = (n: string) => i.member.roles.includes(ids.get(plain(n))), at = (n: string) => `/guilds/${i.guild_id}/members/${user}/roles/${ids.get(plain(n))}`;
+    if (!has(MEMBER)) return edit({content: '**Accept the rules first,** then you can pick your roles.', components: [{type: 1, components: [{type: 2, style: 3, label: 'I accept the rules', custom_id: 'accept:'}]}]});
+    const all = p.list.map(([, n]: string[]) => n), was = all.filter(has), off = has(pick[1]), drop = off ? [pick[1]] : p.one ? was : []; if (!ids.get(extra)) throw new Error('no role ' + extra);
+    for (const n of drop) await ask('DELETE', at(n)); if (!off) await ask('PUT', at(pick[1]));
+    const now = was.filter((n: string) => !drop.includes(n)).concat(off ? [] : [pick[1]]).map(plain);
+    await edit({content: `${off ? '➖' : '✅'} **${pick[1]}** ${off ? 'removed' : 'added'}. Your roles are green. Press one to add it, and again to remove it.`, components: buttons(p, now)});
+  })().catch(sorry)); return J(mine ? {type: 6} : {type: 5, data: {flags: 64}});
 });

@@ -7,5 +7,7 @@ export const PICKS = [
   {id: 'where', ask: 'Which region do you play in?', color: 0xc9a5cf, one: 1, list: [['🌎', 'North America'], ['🌎', 'South America'], ['🌍', 'Europe'], ['🌍', 'Africa'], ['🌏', 'Middle East'], ['🌏', 'Asia'], ['🌏', 'Oceania']]},
   {id: 'pings', ask: 'What should we tell you about?', color: 0xecca8a, list: [['📣', 'News pings'], ['🎉', 'Event pings']]}
 ];
+/* one message per question, with a button per role. has = the roles somebody has, for the private copy where theirs are green */
+export const buttons = (p, has) => { const L = p.list.map(([name, label]) => ({type: 2, style: has?.includes(plain(label)) ? 3 : 2, label, emoji: {name}, custom_id: `role:${p.id}:${plain(label)}`})); return Array.from({length: Math.ceil(L.length / 5)}, (_, i) => ({type: 1, components: L.slice(i * 5, i * 5 + 5)})) };
 /* roles are written "🎯 FPS"; here they are simply called fps */
 export const plain = n => n.replace(/^[^\p{L}\p{N}]+/u, '').toLowerCase();
