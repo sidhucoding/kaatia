@@ -75,7 +75,7 @@ The front page opens with one game, chosen every night by `tools/hero.mjs`: new 
 
 `terms.html`, `privacy.html` and `credits.html` are plain pages: edit the text and the date at the top. Put an email address in `contact` in `config.js` so people can reach you privately. Add news to the top of `changelog.js`. The footer links are in `shell.js` under `COLS`: give Discord or Cookie settings an address and the "Soon" label goes away. Keep Riot's notice on the credits page and on arenas that use Riot art, because its policy asks for it.
 
-**Discord server:** `tools/discord.mjs` builds it (Actions > Set up Discord), and the texts are at the top of that file. It needs the secret `DISCORD_BOT_TOKEN`. Put the invite link in `discord` in `config.js`.
+**Discord server:** `tools/discord/setup.mjs` builds it (Actions > Set up Discord), and the channels and texts are in `tools/discord/server.mjs`. `daily.mjs` refreshes it every morning. It needs the secret `DISCORD_BOT_TOKEN`. Put the invite link in `discord` in `config.js`.
 
 ## Pictures of famous players
 

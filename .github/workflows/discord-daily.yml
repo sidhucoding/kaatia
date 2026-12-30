@@ -1,0 +1,18 @@
+name: Refresh Discord
+# Every morning (7:23 am Pacific in winter): the website channel, one duel and the news. Does nothing until there is a bot.
+on:
+  schedule:
+    - cron: '23 14 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: discord
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tools/discord/daily.mjs
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}

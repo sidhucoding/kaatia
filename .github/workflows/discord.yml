@@ -1,5 +1,5 @@
 name: Set up Discord
-# Only runs when somebody presses "Run workflow". See tools/discord.mjs.
+# Builds or updates the server. Only runs when somebody presses "Run workflow". The channels and texts are in tools/discord/server.mjs.
 on: workflow_dispatch
 permissions:
   contents: read
@@ -7,9 +7,10 @@ concurrency: discord
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - run: node tools/discord.mjs
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      - run: node tools/discord/setup.mjs
+      - run: node tools/discord/daily.mjs
