@@ -8,6 +8,8 @@ const later = (p: Promise<unknown>) => { const E = (globalThis as any).EdgeRunti
 async function ask(method: string, path: string, body?: unknown, bot = true, tries = 0): Promise<any> {
   const r = await fetch(API + path, {method, headers: {...(body instanceof FormData ? {} : {'content-type': 'application/json'}), 'user-agent': 'DiscordBot (https://kaatia.com, 1.0)', ...(bot ? {authorization: 'Bot ' + TOKEN} : {})}, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000)});
   if ((r.status === 429 || r.status >= 500) && tries < 3) { const o = await r.json().catch(() => ({})); await new Promise(d => setTimeout(d, Math.min(5, o.retry_after || 1) * 1000 + 100)); return ask(method, path, body, bot, tries + 1) }
+  /* an answer can overtake the first reply, and Discord doesn't know it yet */
+  if (r.status === 404 && path.startsWith('/webhooks/') && tries < 5) { await new Promise(d => setTimeout(d, 300 * (tries + 1))); return ask(method, path, body, bot, tries + 1) }
   if (!r.ok) { const o = await r.json().catch(() => ({})); throw new Error(`${method} ${path.replace(/\/webhooks\/.*/, '/webhooks').replace(/\d{15,}/g, 'id')}: ${r.status} ${o.message || ''}`) }
   return r.status === 204 ? null : r.json();
 }
