@@ -37,7 +37,7 @@ async function main() {
     const m = await put(C[name], bot.id, post, art ? [art] : []); if (pin && !m.pinned) await ask('PUT', `/channels/${C[name]}/messages/pins/${m.id}`).catch(() => ask('PUT', `/channels/${C[name]}/pins/${m.id}`));
   });
 
-  await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest) : ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest})) } });
+  await soft('automatic moderation', async () => { const have = await ask('GET', G + '/auto-moderation/rules'); for (const f of FILTERS(C['mod-alerts'])) { const old = have.find(r => r.name === f.name || r.trigger_type === f.trigger_type), {trigger_type, ...rest} = {...f, event_type: 1, enabled: true, exempt_roles: [R.Moderator]}; const make = () => ask('POST', G + '/auto-moderation/rules', {trigger_type, ...rest}); /* a new server lists starter rules that don't really exist yet */ await (old ? ask('PATCH', `${G}/auto-moderation/rules/${old.id}`, rest).catch(e => { if (/404/.test(e.message)) return make(); throw e }) : make()) } });
 
   await soft('questions for new members', async () => {
     const now = await ask('GET', G + '/onboarding'); let n = Date.now(); const fresh = () => String((BigInt(n++) - 1420070400000n) << 22n);

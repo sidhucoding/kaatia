@@ -10,5 +10,5 @@ window.CONFIG = {
   /* The support email address. It is shown in the footer, on the profile page, on the feedback page and on the Terms, Privacy and Credits pages. */
   contact: 'support@kaatia.com',
   /* The Discord invite, such as https://discord.gg/abc123. While it's empty, the footer says Soon. */
-  discord: ''
+  discord: 'https://discord.gg/CfR4C7dDb2'
 };
